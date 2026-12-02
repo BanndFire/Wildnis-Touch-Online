@@ -29,6 +29,12 @@ const PELLETS = { shotgun: 8 };
 const MIN_GAP = { rifle: .75, ar: .08, pistol: .22, shotgun: .7, xbow: 1.1, axe: .5, sword: .33, knife: .22 }; // Sekunden zwischen Treffern
 const SPAWN_SHIELD = 2000; // ms unverwundbar nach dem Start
 const HEAD_BONUS = 1.5;
+const MEAT = { deer: 30, fox: 20, rabbit: 10 }; // Leben pro Stück Fleisch
+
+// ---------- Gemeinsame Uhrzeit (für alle gleich: Tag, Nacht und Wetter) ----------
+// 2 echte Sekunden = 1 Spielminute, Start um 16:00. Nach 20 Spieltagen beginnt der Zähler von vorne.
+const T0 = Date.now();
+const gameMin = () => 16 * 60 + ((Date.now() - T0) / 1000 * .5) % (1440 * 20);
 
 // ---------- Leaderboard ----------
 let board = {}; // key (Name klein) -> {name, kills, deaths}
@@ -136,7 +142,7 @@ function handle(p, m) {
     case 'hello': {
       p.name = cleanName(m.name); p.look = cleanLook(m.look); p.ready = true; p.hp = MAX_HP; p.dead = false; p.spawnAt = now;
       const e = entry(p.name); e.name = p.name;
-      p.conn.send({ t: 'welcome', id: p.id, maxHp: MAX_HP, players: [...players.values()].filter(q => q.ready && q !== p).map(q => ({ id: q.id, name: q.name, look: q.look, hp: q.hp, dead: q.dead, s: q.state })), lb: lbData() });
+      p.conn.send({ t: 'welcome', id: p.id, maxHp: MAX_HP, time: gameMin(), players: [...players.values()].filter(q => q.ready && q !== p).map(q => ({ id: q.id, name: q.name, look: q.look, hp: q.hp, dead: q.dead, s: q.state })), lb: lbData() });
       broadcast({ t: 'join', id: p.id, name: p.name, look: p.look }, p);
       broadcast({ t: 'lb', lb: lbData() });
       console.log(p.name + ' ist da (' + [...players.values()].filter(q => q.ready).length + ' online)');
@@ -144,8 +150,8 @@ function handle(p, m) {
     }
     case 's': // Position + Pose, wird an alle anderen weitergegeben
       if (!p.ready || p.dead) return;
-      p.state = { p: m.p, q: m.q, w: m.w, l: m.l };
-      broadcast({ t: 's', id: p.id, p: m.p, q: m.q, w: m.w, l: m.l }, p);
+      p.state = { p: m.p, q: m.q, w: m.w, l: m.l, k: m.k ? 1 : 0, sc: m.sc ? 1 : 0 };
+      broadcast(Object.assign({ t: 's', id: p.id }, p.state), p);
       break;
     case 'look':
       if (!p.ready) return; p.look = cleanLook(m.look); broadcast({ t: 'look', id: p.id, look: p.look }, p); break;
@@ -168,6 +174,14 @@ function handle(p, m) {
         broadcast({ t: 'kill', k: p.id, kn: p.name, v: v.id, vn: v.name, w });
         broadcast({ t: 'lb', lb: lbData() });
       }
+      break;
+    }
+    case 'eat': { // Fleisch essen heilt
+      const add = MEAT[m.a];
+      if (!p.ready || p.dead || !add || p.hp >= MAX_HP) return;
+      if (p.lastEat && now - p.lastEat < 700) return; p.lastEat = now;
+      p.hp = Math.min(MAX_HP, p.hp + add);
+      broadcast({ t: 'hp', id: p.id, hp: p.hp, heal: add });
       break;
     }
     case 'respawn':
@@ -215,6 +229,8 @@ server.on('upgrade', (req, sock) => {
   const conn = new Conn(sock, m => handle(p, m), () => p && leave(p));
   p = join(conn);
 });
+// Uhrzeit regelmässig an alle schicken
+setInterval(() => broadcast({ t: 'time', m: gameMin() }), 10000);
 // Tote Verbindungen aufräumen
 setInterval(() => {
   for (const p of players.values()) {
