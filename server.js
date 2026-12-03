@@ -188,6 +188,14 @@ function handle(p, m) {
       if (!p.ready || !p.dead) return;
       p.dead = false; p.hp = MAX_HP; p.spawnAt = now;
       broadcast({ t: 'spawn', id: p.id, hp: p.hp }); break;
+    case 'chat': { // Chatnachricht an alle (auch an den Absender, damit er sie oben rechts sieht)
+      if (!p.ready) return;
+      if (p.lastChat && now - p.lastChat < 700) return; p.lastChat = now;
+      const x = String(m.x || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+      if (!x) return;
+      broadcast({ t: 'chat', id: p.id, n: p.name, x });
+      break;
+    }
     case 'lb':
       p.conn.send({ t: 'lb', lb: lbData() }); break;
   }
