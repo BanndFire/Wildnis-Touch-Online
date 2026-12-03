@@ -130,8 +130,86 @@ const cleanName = s => String(s || '').replace(/[<>&"'`]/g, '').replace(/\s+/g, 
 const cleanLook = l => (l && typeof l === 'object' && JSON.stringify(l).length < 400) ? l : {};
 function broadcast(obj, except) { const s = JSON.stringify(obj); for (const p of players.values()) if (p !== except && p.ready) p.conn.send(s) }
 
+// Jeder Spieler ist entweder in der Welt ('w') oder in einem Duell ('d<id>'). Spielmeldungen gehen nur an Spieler im selben Raum.
+const duels = new Map(); let nextDuel = 1;
+const invites = new Map(); // Ziel-ID -> { from, at }
+const DUEL_CD = 3000, INVITE_MS = 60000;
+const roomOf = p => p.duel ? 'd' + p.duel.id : 'w';
+function sendRoom(obj, p, self) { const s = JSON.stringify(obj), r = roomOf(p); for (const q of players.values()) if (q.ready && (self || q !== p) && roomOf(q) === r) q.conn.send(s) }
+const sys = (p, x, big) => p.conn.send({ t: 'sys', x, big: big || '' });
+const norm = s => String(s || '').replace(/[\u201a\u2018\u2019\u201e\u201c\u201d\"'`\u00ab\u00bb]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+function findPlayer(name, except) {
+  const n = norm(name); if (!n) return null;
+  const list = [...players.values()].filter(q => q.ready && q !== except);
+  const exact = list.find(q => norm(q.name) === n); if (exact) return exact;
+  const pre = list.filter(q => norm(q.name).startsWith(n)); return pre.length === 1 ? pre[0] : null;
+}
+const worldList = me => [...players.values()].filter(q => q.ready && q !== me && !q.duel).map(q => ({ id: q.id, name: q.name, look: q.look, hp: q.hp, dead: q.dead, s: q.state }));
+
+function startDuel(a, b) {
+  const d = { id: nextDuel++, a: a.id, b: b.id, live: false, score: { [a.id]: 0, [b.id]: 0 }, timer: null };
+  duels.set(d.id, d);
+  for (const q of [a, b]) { q.duel = d; q.hp = MAX_HP; q.dead = false; q.state = null; invites.delete(q.id) }
+  for (const [id, inv] of [...invites]) if (inv.from === a.id || inv.from === b.id) invites.delete(id);
+  // Die Welt sieht die beiden nicht mehr
+  for (const w of players.values()) if (w.ready && !w.duel) { w.conn.send({ t: 'hide', id: a.id }); w.conn.send({ t: 'hide', id: b.id }) }
+  [[a, b, 0], [b, a, 1]].forEach(([me, opp, side]) => me.conn.send({ t: 'duelstart', side, cd: DUEL_CD / 1000, opp: { id: opp.id, name: opp.name, look: opp.look } }));
+  d.timer = setTimeout(() => { if (!duels.has(d.id)) return; d.live = true; a.spawnAt = b.spawnAt = 0; sendRoom({ t: 'duelgo' }, a, true) }, DUEL_CD + 300);
+  console.log('Duell: ' + a.name + ' gegen ' + b.name);
+}
+function endDuel(d, by, why) {
+  if (!duels.delete(d.id)) return;
+  clearTimeout(d.timer);
+  const ps = [players.get(d.a), players.get(d.b)].filter(Boolean);
+  for (const q of ps) { q.duel = null; q.hp = MAX_HP; q.dead = false; q.spawnAt = Date.now(); q.state = null }
+  for (const q of ps) {
+    if (q.leaving) continue;
+    const other = ps.find(o => o !== q), my = d.score[q.id] | 0, op = other ? d.score[other.id] | 0 : 0;
+    const msg = (by === q ? 'Duell verlassen' : (by ? by.name : 'Der Gegner') + (why === 'dc' ? ' hat die Verbindung verloren' : ' hat das Duell verlassen')) + ' · ' + my + ' : ' + op;
+    q.conn.send({ t: 'duelend', msg, players: worldList(q) });
+  }
+  // Die Welt sieht die Zurückgekehrten wieder
+  for (const q of ps) if (!q.leaving) for (const w of players.values()) if (w.ready && !w.duel && w !== q && !ps.includes(w)) w.conn.send({ t: 'show', id: q.id, name: q.name, look: q.look, hp: q.hp, dead: false });
+}
+function command(p, x, now) {
+  const sp = x.indexOf(' '), cmd = (sp < 0 ? x : x.slice(0, sp)).toLowerCase(), arg = sp < 0 ? '' : x.slice(sp + 1).trim();
+  switch (cmd) {
+    case '/duel': {
+      if (p.duel) return sys(p, 'Du bist schon im Duell. Mit /leave verlässt du es.');
+      if (!norm(arg)) return sys(p, 'Benutzung: /duel Name');
+      const v = findPlayer(arg, null);
+      if (!v) return sys(p, 'Spieler „' + arg.slice(0, 16) + '“ ist nicht online.');
+      if (v === p) return sys(p, 'Du kannst dich nicht selbst herausfordern.');
+      if (v.duel) return sys(p, v.name + ' ist gerade in einem Duell.');
+      invites.set(v.id, { from: p.id, at: now });
+      sys(v, p.name + ' fordert dich zum Duell heraus! Schreibe /duelaccept zum Annehmen (oder /duelno).', 'Duell-Anfrage von ' + p.name + ' · /duelaccept');
+      return sys(p, 'Anfrage an ' + v.name + ' geschickt. Sie gilt 60 Sekunden.');
+    }
+    case '/duelaccept': {
+      const inv = invites.get(p.id);
+      if (p.duel) return sys(p, 'Du bist schon im Duell.');
+      if (!inv || now - inv.at > INVITE_MS) { invites.delete(p.id); return sys(p, 'Du hast keine offene Duell-Anfrage.') }
+      invites.delete(p.id);
+      const c = players.get(inv.from);
+      if (!c || !c.ready || c.duel) return sys(p, 'Der Herausforderer ist nicht mehr verfügbar.');
+      return startDuel(c, p);
+    }
+    case '/duelno': {
+      const inv = invites.get(p.id); if (!inv) return sys(p, 'Du hast keine offene Duell-Anfrage.');
+      invites.delete(p.id); const c = players.get(inv.from);
+      if (c) sys(c, p.name + ' hat dein Duell abgelehnt.');
+      return sys(p, 'Anfrage abgelehnt.');
+    }
+    case '/leave':
+      if (!p.duel) return sys(p, 'Du bist in keinem Duell.');
+      return endDuel(p.duel, p, 'leave');
+    default:
+      return sys(p, 'Unbekannter Befehl. Es gibt: /duel Name, /duelaccept, /duelno, /leave');
+  }
+}
+
 function join(conn) {
-  const p = { id: nextId++, conn, ready: false, name: 'Jäger', look: {}, hp: MAX_HP, dead: false, spawnAt: Date.now(), k: 0, d: 0, last: {}, state: null };
+  const p = { id: nextId++, conn, ready: false, name: 'Jäger', look: {}, hp: MAX_HP, dead: false, spawnAt: Date.now(), k: 0, d: 0, last: {}, state: null, duel: null };
   players.set(p.id, p);
   return p;
 }
@@ -142,8 +220,8 @@ function handle(p, m) {
     case 'hello': {
       p.name = cleanName(m.name); p.look = cleanLook(m.look); p.ready = true; p.hp = MAX_HP; p.dead = false; p.spawnAt = now;
       const e = entry(p.name); e.name = p.name;
-      p.conn.send({ t: 'welcome', id: p.id, maxHp: MAX_HP, time: gameMin(), players: [...players.values()].filter(q => q.ready && q !== p).map(q => ({ id: q.id, name: q.name, look: q.look, hp: q.hp, dead: q.dead, s: q.state })), lb: lbData() });
-      broadcast({ t: 'join', id: p.id, name: p.name, look: p.look }, p);
+      p.conn.send({ t: 'welcome', id: p.id, maxHp: MAX_HP, time: gameMin(), players: worldList(p), lb: lbData() });
+      sendRoom({ t: 'join', id: p.id, name: p.name, look: p.look }, p);
       broadcast({ t: 'lb', lb: lbData() });
       console.log(p.name + ' ist da (' + [...players.values()].filter(q => q.ready).length + ' online)');
       break;
@@ -151,28 +229,36 @@ function handle(p, m) {
     case 's': // Position + Pose, wird an alle anderen weitergegeben
       if (!p.ready || p.dead) return;
       p.state = { p: m.p, q: m.q, w: m.w, l: m.l, k: m.k ? 1 : 0, sc: m.sc ? 1 : 0 };
-      broadcast(Object.assign({ t: 's', id: p.id }, p.state), p);
+      sendRoom(Object.assign({ t: 's', id: p.id }, p.state), p);
       break;
     case 'look':
-      if (!p.ready) return; p.look = cleanLook(m.look); broadcast({ t: 'look', id: p.id, look: p.look }, p); break;
+      if (!p.ready) return; p.look = cleanLook(m.look); sendRoom({ t: 'look', id: p.id, look: p.look }, p); break;
     case 'shot':
       if (!p.ready || p.dead || !Array.isArray(m.e)) return;
-      broadcast({ t: 'shot', id: p.id, e: m.e.slice(0, 3).map(Number) }, p); break;
+      sendRoom({ t: 'shot', id: p.id, e: m.e.slice(0, 3).map(Number) }, p); break;
     case 'hit': {
       const v = players.get(m.id), w = m.w;
       if (!p.ready || p.dead || !v || !v.ready || v.dead || v === p || !(w in DMG)) return;
+      if (roomOf(p) !== roomOf(v)) return;                 // Welt und Duell sind getrennt
+      if (p.duel && (!p.duel.live || (w !== 'rifle' && w !== 'ar'))) return; // im Duell: erst nach dem Countdown, nur Sturm- und Jagdgewehr
       if (now - v.spawnAt < SPAWN_SHIELD) return;
       const gap = MIN_GAP[w] * 1000 * .8;
       if (p.last[w] && now - p.last[w] < gap) return; p.last[w] = now;
       const n = Math.max(1, Math.min(PELLETS[w] || 1, m.c | 0 || 1));
       const dmg = Math.round(DMG[w] * n * (m.h ? HEAD_BONUS : 1));
       v.hp = Math.max(0, v.hp - dmg);
-      broadcast({ t: 'hp', id: v.id, hp: v.hp, by: p.id, dmg });
+      sendRoom({ t: 'hp', id: v.id, hp: v.hp, by: p.id, dmg }, v, true);
       if (v.hp <= 0) {
-        v.dead = true; p.k++; v.d++;
-        entry(p.name).kills++; entry(v.name).deaths++; saveBoard();
-        broadcast({ t: 'kill', k: p.id, kn: p.name, v: v.id, vn: v.name, w });
-        broadcast({ t: 'lb', lb: lbData() });
+        v.dead = true;
+        if (p.duel) { // Duell-Kills zählen nicht fürs Leaderboard
+          p.duel.score[p.id] = (p.duel.score[p.id] | 0) + 1;
+          sendRoom({ t: 'kill', k: p.id, kn: p.name, v: v.id, vn: v.name, w, duel: 1, sc: p.duel.score }, p, true);
+        } else {
+          p.k++; v.d++;
+          entry(p.name).kills++; entry(v.name).deaths++; saveBoard();
+          sendRoom({ t: 'kill', k: p.id, kn: p.name, v: v.id, vn: v.name, w }, p, true);
+          broadcast({ t: 'lb', lb: lbData() });
+        }
       }
       break;
     }
@@ -181,18 +267,19 @@ function handle(p, m) {
       if (!p.ready || p.dead || !add || p.hp >= MAX_HP) return;
       if (p.lastEat && now - p.lastEat < 700) return; p.lastEat = now;
       p.hp = Math.min(MAX_HP, p.hp + add);
-      broadcast({ t: 'hp', id: p.id, hp: p.hp, heal: add });
+      sendRoom({ t: 'hp', id: p.id, hp: p.hp, heal: add }, p, true);
       break;
     }
     case 'respawn':
       if (!p.ready || !p.dead) return;
       p.dead = false; p.hp = MAX_HP; p.spawnAt = now;
-      broadcast({ t: 'spawn', id: p.id, hp: p.hp }); break;
+      sendRoom({ t: 'spawn', id: p.id, hp: p.hp }, p, true); break;
     case 'chat': { // Chatnachricht an alle (auch an den Absender, damit er sie oben rechts sieht)
       if (!p.ready) return;
       if (p.lastChat && now - p.lastChat < 700) return; p.lastChat = now;
       const x = String(m.x || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
       if (!x) return;
+      if (x[0] === '/') return command(p, x, now);
       broadcast({ t: 'chat', id: p.id, n: p.name, x });
       break;
     }
@@ -202,8 +289,11 @@ function handle(p, m) {
 }
 function leave(p) {
   if (!players.has(p.id)) return;
+  p.leaving = true;
+  if (p.duel) endDuel(p.duel, p, 'dc');
+  invites.delete(p.id);
   players.delete(p.id);
-  if (p.ready) { broadcast({ t: 'leave', id: p.id }); broadcast({ t: 'lb', lb: lbData() }); console.log(p.name + ' ist gegangen') }
+  if (p.ready) { sendRoom({ t: 'leave', id: p.id }, p); broadcast({ t: 'lb', lb: lbData() }); console.log(p.name + ' ist gegangen') }
 }
 
 // ---------- HTTP ----------
