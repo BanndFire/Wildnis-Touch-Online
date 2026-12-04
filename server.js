@@ -130,6 +130,53 @@ const cleanName = s => String(s || '').replace(/[<>&"'`]/g, '').replace(/\s+/g, 
 const cleanLook = l => (l && typeof l === 'object' && JSON.stringify(l).length < 400) ? l : {};
 function broadcast(obj, except) { const s = JSON.stringify(obj); for (const p of players.values()) if (p !== except && p.ready) p.conn.send(s) }
 
+// ---------- Random Drop ----------
+// Alle DROP_EVERY startet für alle Spieler ein Countdown. Danach lässt sich die Kiste öffnen. Wer zuerst öffnet, bekommt einen
+// zufälligen Spezial-Gegenstand, der noch niemandem gehört. Stirbt man oder verlässt man das Spiel, geht er zurück in den Zufallsgenerator.
+// Einstellbar über Umgebungsvariablen: DROP_INTERVAL_SEC (Standard 600), DROP_COUNTDOWN_SEC (Standard 60)
+const DROP_EVERY = Math.max(10, +process.env.DROP_INTERVAL_SEC || 600) * 1000;
+const DROP_COUNT = Math.max(3, +process.env.DROP_COUNTDOWN_SEC || 60) * 1000;
+const DROP_LIFE = Math.min(DROP_EVERY * .85, 8 * 60 * 1000);       // ungeöffnete Kiste verschwindet nach dieser Zeit
+const ITEMS = { aimscope: 'Autoaim-Zielfernrohr', goggles: 'Tech-Brille', vest: 'Kampfschutzweste', boots: 'Sprint-Schuhe' };
+const holder = {};                                                   // Gegenstand -> Spieler-ID, der ihn gerade hat
+const freeItems = () => Object.keys(ITEMS).filter(k => !holder[k]);
+let drop = null, nextDropId = 1, nextDropAt = Date.now() + DROP_EVERY;
+const dropInfo = () => drop && !drop.taken ? { id: drop.id, c: drop.cands, left: Math.max(0, (drop.openAt - Date.now()) / 1000), total: drop.total } : null;
+function spawnDrop(sec) {
+  if (!freeItems().length) return false;                             // alle Gegenstände sind vergeben
+  if (![...players.values()].some(q => q.ready)) return false;
+  if (drop) removeDrop('expired');
+  const cands = [];                                                  // mögliche Orte; der Client nimmt den ersten, der auf der Karte frei ist
+  for (let i = 0; i < 40; i++) cands.push([Math.round((Math.random() * 440 - 220) * 10) / 10, Math.round((Math.random() * 460 - 200) * 10) / 10]);
+  const ms = sec ? sec * 1000 : DROP_COUNT;
+  drop = { id: nextDropId++, cands, openAt: Date.now() + ms, total: ms / 1000, taken: false, born: Date.now() };
+  broadcast({ t: 'drop', id: drop.id, c: cands, left: ms / 1000, total: ms / 1000 });
+  console.log('Random Drop #' + drop.id + ' (Countdown ' + ms / 1000 + ' s, frei: ' + freeItems().join(', ') + ')');
+  return true;
+}
+function removeDrop(why, by, item) {
+  if (!drop) return;
+  const d = drop; drop = null;
+  broadcast({ t: 'dropgone', id: d.id, why, by: by ? by.name : '', byId: by ? by.id : 0, item: item || '' });
+}
+function releaseItems(p, killer) {
+  if (!p.items || !p.items.size) return;
+  const lost = [...p.items];
+  for (const k of lost) if (holder[k] === p.id) delete holder[k];
+  p.items.clear();
+  p.conn.send({ t: 'items', items: [], lost });
+  if (p.ready) broadcast({ t: 'itemlost', n: p.name, lost, killed: !!killer }, p);
+  console.log(p.name + ' verliert ' + lost.join(', ') + ' (zurück in den Zufallsgenerator)');
+}
+setInterval(() => {
+  const now = Date.now();
+  if (drop && now - drop.born > DROP_LIFE) removeDrop('expired');
+  if (now < nextDropAt) return;
+  if (![...players.values()].some(q => q.ready)) { nextDropAt = now + DROP_EVERY; return }   // niemand online: Zyklus beginnt erst mit dem ersten Spieler
+  nextDropAt = now + DROP_EVERY;
+  spawnDrop();
+}, 1000);
+
 // Jeder Spieler ist entweder in der Welt ('w') oder in einem Duell ('d<id>'). Spielmeldungen gehen nur an Spieler im selben Raum.
 const duels = new Map(); let nextDuel = 1;
 const invites = new Map(); // Ziel-ID -> { from, at }
@@ -223,6 +270,12 @@ function command(p, x, now) {
       console.log(p.name + ' hat ' + v.name + ' für 2 Minuten gebannt');
       return sys(p, v.name + ' ist für 2 Minuten gebannt.');
     }
+    case '/drop': { // Admin: sofort einen Drop starten, z. B. /drop 10 für 10 Sekunden Countdown (zum Testen)
+      if (!p.admin) break;
+      const sec = +arg;
+      if (spawnDrop(sec >= 3 && sec <= 300 ? sec : 0)) return sys(p, 'Drop gestartet.');
+      return sys(p, 'Kein Drop möglich: alle Gegenstände sind schon vergeben.');
+    }
     case '/imun':
       if (!p.admin) break;
       if (p.duel) return sys(p, 'Im Duell nicht möglich.');
@@ -239,7 +292,7 @@ function command(p, x, now) {
 }
 
 function join(conn) {
-  const p = { id: nextId++, conn, ready: false, name: 'Jäger', look: {}, hp: MAX_HP, dead: false, spawnAt: Date.now(), k: 0, d: 0, last: {}, state: null, duel: null };
+  const p = { id: nextId++, conn, ready: false, name: 'Jäger', look: {}, hp: MAX_HP, dead: false, spawnAt: Date.now(), k: 0, d: 0, last: {}, state: null, duel: null, items: new Set() };
   players.set(p.id, p);
   return p;
 }
@@ -252,7 +305,7 @@ function handle(p, m) {
       { const left = banLeft(p); if (left > 0) { p.conn.send({ t: 'banned', s: Math.ceil(left / 1000) }); setTimeout(() => p.conn.kill(), 300); return } }
       p.look = cleanLook(m.look); p.ready = true; p.hp = MAX_HP; p.dead = false; p.spawnAt = now;
       const e = entry(p.name); e.name = p.name;
-      p.conn.send({ t: 'welcome', id: p.id, maxHp: MAX_HP, time: gameMin(), players: worldList(p), lb: lbData() });
+      p.conn.send({ t: 'welcome', id: p.id, maxHp: MAX_HP, time: gameMin(), players: worldList(p), lb: lbData(), drop: dropInfo(), items: [] });
       sendRoom({ t: 'join', id: p.id, name: p.name, look: p.look }, p);
       broadcast({ t: 'lb', lb: lbData() });
       console.log(p.name + ' ist da (' + [...players.values()].filter(q => q.ready).length + ' online)');
@@ -278,7 +331,8 @@ function handle(p, m) {
       const gap = MIN_GAP[w] * 1000 * .8;
       if (p.last[w] && now - p.last[w] < gap) return; p.last[w] = now;
       const n = Math.max(1, Math.min(PELLETS[w] || 1, m.c | 0 || 1));
-      const dmg = Math.round(DMG[w] * n * (m.h ? HEAD_BONUS : 1));
+      let dmg = Math.round(DMG[w] * n * (m.h ? HEAD_BONUS : 1));
+      if (v.items.has('vest') && !v.duel) dmg = Math.max(1, Math.round(dmg / 2)); // Kampfschutzweste: halber Schaden
       v.hp = Math.max(0, v.hp - dmg);
       sendRoom({ t: 'hp', id: v.id, hp: v.hp, by: p.id, dmg }, v, true);
       if (v.hp <= 0) {
@@ -289,6 +343,7 @@ function handle(p, m) {
         } else {
           p.k++; v.d++;
           entry(p.name).kills++; entry(v.name).deaths++; saveBoard();
+          releaseItems(v, p);
           sendRoom({ t: 'kill', k: p.id, kn: p.name, v: v.id, vn: v.name, w }, p, true);
           broadcast({ t: 'lb', lb: lbData() });
         }
@@ -316,6 +371,18 @@ function handle(p, m) {
       broadcast({ t: 'chat', id: p.id, n: p.name, x });
       break;
     }
+    case 'dropopen': {
+      if (!p.ready || p.dead || p.duel) return;
+      if (!drop || drop.taken || m.id !== drop.id) return;
+      if (now < drop.openAt - 700) return p.conn.send({ t: 'dropno', x: 'Die Kiste ist noch verschlossen.' });
+      const pool = freeItems(); if (!pool.length) return;
+      const item = pool[Math.floor(Math.random() * pool.length)];
+      drop.taken = true; holder[item] = p.id; p.items.add(item);
+      console.log(p.name + ' öffnet Drop #' + drop.id + ' und bekommt ' + item);
+      p.conn.send({ t: 'items', items: [...p.items], got: item });
+      removeDrop('taken', p, item);
+      break;
+    }
     case 'lb':
       p.conn.send({ t: 'lb', lb: lbData() }); break;
   }
@@ -324,6 +391,7 @@ function leave(p) {
   if (!players.has(p.id)) return;
   p.leaving = true;
   if (p.duel) endDuel(p.duel, p, 'dc');
+  releaseItems(p, null);
   invites.delete(p.id);
   players.delete(p.id);
   if (p.ready) { sendRoom({ t: 'leave', id: p.id }, p); broadcast({ t: 'lb', lb: lbData() }); console.log(p.name + ' ist gegangen') }
