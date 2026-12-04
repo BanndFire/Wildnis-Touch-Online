@@ -1,6 +1,6 @@
 // Eigene Dateien immer zuerst frisch aus dem Netz (Cache nur offline),
 // Three.js und Schriften aus dem Cache, weil sie sich nie ändern.
-const CACHE = 'wildnis-v8';
+const CACHE = 'wildnis-v9';
 const CORE = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

@@ -247,7 +247,7 @@ body.touch #start .go{margin-top:10px;font-size:17px;padding:11px 28px}
 <p class="hint">Touch: auf dem Bild wischen = umschauen, links der Joystick (ganz ausgelenkt = Sprint), rechts die Buttons. Finger auf dem Bild kurz still halten = Zielen: dann weiter wischen zum Umschauen und mit der linken Hand auf den Joystick tippen zum Schiessen. Die kleinen Sechsecke unten wechseln die Waffe, „Laden“ lädt nach. Mit Maus und Tastatur geht es auch: ins Bild klicken fängt die Maus ein, Esc gibt sie frei.</p>
 <div class="mp"><input id="pname" maxlength="16" placeholder="Dein Name" autocomplete="off" autocapitalize="words" enterkeyhint="go" aria-label="Dein Name für das Online-Spiel"><button class="go" id="goOnline" type="button">Online kämpfen</button></div>
 <button class="go alt" id="go" type="button">Allein jagen</button>
-<p class="hint" style="opacity:.6">Version 8 · Duell-Modus, Fleisch-Vorrat, Chat, Karte, hellere Nacht · Zielfernrohre, Nachladen · Tab oder Pokal = Leaderboard · T = Chat (/duel Name = Duell) · M oder Minikarte antippen = große Karte</p>
+<p class="hint" style="opacity:.6">Version 9 · Admin-Befehle, Duell-Modus, Fleisch-Vorrat, Chat, Karte, hellere Nacht · Zielfernrohre, Nachladen · Tab oder Pokal = Leaderboard · T = Chat (/duel Name = Duell) · M oder Minikarte antippen = große Karte</p>
 </div></div>
 <div id="dress" class="hidden">
 <div id="dressTitle"><h1>Ankleideraum</h1><p>Mit gedrückter Maus ziehen dreht die Figur, das Mausrad zoomt.</p></div>
@@ -779,7 +779,7 @@ const MAG={rifle:5,ar:30,pistol:12,shotgun:6,xbow:1},RLD={rifle:1.9,ar:1.8,pisto
 const ammo={};for(const k in MAG)ammo[k]=MAG[k];let reloadT=0,reloadDur=1,reloadId=null;
 let scopes=0;const scoped={};
 const MEAT={deer:30,fox:20,rabbit:10},MEATN={deer:'Rehfleisch',fox:'Fuchsfleisch',rabbit:'Hasenfleisch'},meats=[],stash={deer:0,fox:0,rabbit:0},MAXSTASH=5;
-let inDuel=false,duelFreeze=false,duelOpp=null,duelSc=[0,0],duelSave=null,duelSide=0,duelTimers=[];
+let flying=false,flyUpT=0,inDuel=false,duelFreeze=false,duelOpp=null,duelSc=[0,0],duelSave=null,duelSide=0,duelTimers=[];
 const animals=[];
 function freeAnimalSpot(x,z){const y=H(x,z);return y>WATER+.5&&y<26&&!tunAt(x,z,4)&&Math.hypot(x-VX,z-VZ)>30&&Math.hypot(x-VX2,z-VZ2)>24&&Math.abs(x)<460&&z>-490&&z<450}
 function placeAnimal(a,minD){for(let i=0;i<80;i++){const ang=Math.random()*PI*2,r=rnd(minD,minD+130),x=pos.x+Math.cos(ang)*r,z=pos.z+Math.sin(ang)*r;
@@ -1036,7 +1036,7 @@ function duelLoadout(){for(const k in scoped)delete scoped[k];scopes=1;scoped.ri
 function duelShowWeapons(){for(const k in models)models[k].visible=false;models[inv[cur]].visible=true;renderWheel();renderInv();renderAmmo()}
 function enterDuel(m){if(inDuel||!m||!m.opp)return;
  duelSave={inv:inv.slice(),cur,scopes,scoped:Object.assign({},scoped),stash:Object.assign({},stash),ammo:Object.assign({},ammo),px:pos.x,py:pos.y,pz:pos.z,yaw,pitch};
- closePanels();inDuel=true;duelSide=m.side?1:0;duelOpp={id:m.opp.id,name:m.opp.name};duelSc=[0,0];
+ closePanels();flying=false;inDuel=true;duelSide=m.side?1:0;duelOpp={id:m.opp.id,name:m.opp.name};duelSc=[0,0];
  for(const r of [...remotes.values()])dropRemote(r);remotes.clear();addRemote({id:m.opp.id,name:m.opp.name,look:m.opp.look,hp:100,dead:false});
  // Ausrüstung: Sturmgewehr, Jagdgewehr mit Zielfernrohr, alles Fleisch voll
  inv.length=0;inv.push('ar','rifle');cur=0;duelLoadout();duelShowWeapons();
@@ -1130,12 +1130,13 @@ function step(dt){
  const W=WEAP[inv[cur]],aiming=(down('aim')||aimHeld)&&!swimming&&W.kind!=='melee';
  sneaking=!swimming&&(down('sneak')||sneakToggle);
  sprinting=!aiming&&!sneaking&&(down('sprint')||Math.hypot(jx,jy)>.93)&&l>.1;
- let sp=swimming?(sprinting?4.2:2.8):sneaking?(aiming?2:2.4):aiming?3.2:sprinting?9.5:5.6;if(!swimming&&pos.y<WATER-.35)sp*=.6;
+ let sp=swimming?(sprinting?4.2:2.8):sneaking?(aiming?2:2.4):aiming?3.2:sprinting?9.5:5.6;if(!swimming&&pos.y<WATER-.35)sp*=.6;if(flying)sp=sprinting?26:13;
  const fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw),tx=(fx*iy+rx*ix)*sp,tz=(fz*iy+rz*ix)*sp,acc=1-Math.exp(-(grounded?13:4)*dt);
  vel.x+=(tx-vel.x)*acc;vel.z+=(tz-vel.z)*acc;
  jumpBuf-=dt;coyote-=dt;if(swimming)jumpBuf=0;
  if(jumpBuf>0){if(grounded||coyote>0){vel.y=8.6;grounded=false;coyote=0;jumpBuf=0}else if(jumps>0){vel.y=7.6;jumps=0;jumpBuf=0;spark(pos,0xffffff,5,2)}}
- if(swimming)vel.y=(WATER-1.1-pos.y)*5;else vel.y=Math.max(-32,vel.y-22*dt);
+ if(flying){if(jumpBuf>0)flyUpT=.5;flyUpT-=dt;const up=down('jump')||flyUpT>0,dn=down('sneak')||sneakToggle;vel.y+=((up?10:dn?-10:0)-vel.y)*(1-Math.exp(-8*dt));jumpBuf=0;jumps=0;coyote=0}
+  else if(swimming)vel.y=(WATER-1.1-pos.y)*5;else vel.y=Math.max(-32,vel.y-22*dt);
  const wasG=grounded,wasT=terrainG,vy0=vel.y;grounded=false;terrainG=false;
  let ox=pos.x;pos.x+=vel.x*dt;resolveH('x');if(blockedPos(pos.x,pos.z,pos.y)){pos.x=ox;vel.x=0}
  let oz=pos.z;pos.z+=vel.z*dt;resolveH('z');if(blockedPos(pos.x,pos.z,pos.y)){pos.z=oz;vel.z=0}
@@ -1390,10 +1391,11 @@ function setNet(txt,ok){$('netTxt').textContent=txt;$('netPill').classList.toggl
 function setOnlineUI(){online=true;['lbBtn','chatBtn','hpPill','netPill'].forEach(i=>$(i).classList.remove('hidden'));renderKD();setHp(hp)}
 function renderKD(){$('hitPill').innerHTML='K <b>'+myK+'</b> · D <b>'+myD+'</b>'}
 function setHp(v){hp=v;$('hpV').textContent=Math.max(0,Math.round(v));const b=$('hpBar'),f=clamp(v/100,0,1);b.style.width=(f*100)+'%';b.style.background=f>.5?'#5ad17a':f>.25?'#ffc94d':'#ff4d6d'}
+function getCid(){try{let c=localStorage.getItem('wp-cid');if(!c){c=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('wp-cid',c)}return c}catch(_){return''}}
 function netConnect(){const u=netUrl();setOnlineUI();
  if(!u){setNet('kein Server');toast('Kein Server eingestellt (SERVER_URL)');return}
  let ws;try{ws=new WebSocket(u)}catch(e){setNet('Adresse falsch');return}net=ws;setNet(netTries?'verbinde neu…':'verbinde…');
- ws.onopen=()=>{netTries=0;ws.send(JSON.stringify({t:'hello',name:pname,look}))};
+ ws.onopen=()=>{netTries=0;ws.send(JSON.stringify({t:'hello',name:pname,look,cid:getCid()}))};
  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}try{onNet(m)}catch(err){console.warn(err)}};
  ws.onclose=()=>{if(net!==ws)return;if(inDuel)exitDuel({msg:'Verbindung getrennt'});net=null;myId=0;for(const r of remotes.values())dropRemote(r);remotes.clear();netTries++;
   setNet('getrennt · neuer Versuch…');setTimeout(()=>{if(online&&!net)netConnect()},Math.min(10000,1500*netTries))}}
@@ -1419,6 +1421,9 @@ function onNet(m){switch(m.t){
   if(m.duel&&m.sc&&duelOpp){duelSc=[m.sc[myId]|0,m.sc[duelOpp.id]|0];renderDuelHud()}
   const r=remotes.get(m.v);if(r){r.dead=true;r.hp=0;drawTag(r);const p=r.R.root.position.clone();p.y+=1;spark(p,0xffffff,14,5);spark(p,0xff4d6d,10,6)}break}
  case 'spawn':if(m.id!==myId){const r=remotes.get(m.id);if(r){r.dead=false;r.hp=m.hp;r.placed=false;drawTag(r)}}break;
+ case 'adm':toast(m.x);break
+ case 'fly':flying=!!m.on;if(!flying){vel.y=0;flyUpT=0}if(m.x)toast(m.x);break
+ case 'banned':flying=false;toast('Du bist gebannt (noch '+m.s+' s)');feed('<b>⛔</b> Du wurdest für kurze Zeit gebannt. Du kannst bald wieder beitreten.',false,true);break
  case 'sys':feed('<b>›</b> '+esc(m.x),false,true);if(m.big)toast(String(m.big).slice(0,50));break
  case 'hide':{const r=remotes.get(m.id);if(r){dropRemote(r);remotes.delete(m.id)}countOnline();break}
  case 'show':addRemote(m);countOnline();break
