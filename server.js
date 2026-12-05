@@ -185,7 +185,7 @@ const DUEL_CD = 3000, INVITE_MS = 60000;
 const ADMIN_PW = process.env.ADMIN_PASSWORD || '';
 const BAN_MS = 120000, bans = new Map(); // 'n:name' | 'c:geräte-id' -> Ablaufzeit
 const banLeft = p => { const now = Date.now(); let left = 0; for (const k of ['n:' + String(p.name || '').toLowerCase(), p.cid ? 'c:' + p.cid : '']) { if (!k) continue; const e = bans.get(k); if (e) { if (e > now) left = Math.max(left, e - now); else bans.delete(k) } } return left };
-const roomOf = p => p.duel ? 'd' + p.duel.id : 'w';
+const roomOf = p => p.duel ? 'd' + p.duel.id : p.tm ? 'm' + p.tm.m.id : 'w';
 function sendRoom(obj, p, self) { const s = JSON.stringify(obj), r = roomOf(p); for (const q of players.values()) if (q.ready && (self || q !== p) && roomOf(q) === r) q.conn.send(s) }
 const sys = (p, x, big) => p.conn.send({ t: 'sys', x, big: big || '' });
 const norm = s => String(s || '').replace(/[\u201a\u2018\u2019\u201e\u201c\u201d\"'`\u00ab\u00bb]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -195,7 +195,7 @@ function findPlayer(name, except) {
   const exact = list.find(q => norm(q.name) === n); if (exact) return exact;
   const pre = list.filter(q => norm(q.name).startsWith(n)); return pre.length === 1 ? pre[0] : null;
 }
-const worldList = me => [...players.values()].filter(q => q.ready && q !== me && !q.duel).map(q => ({ id: q.id, name: q.name, look: q.look, hp: q.hp, dead: q.dead, s: q.state }));
+const worldList = me => [...players.values()].filter(q => q.ready && q !== me && !q.duel && !q.tm).map(q => ({ id: q.id, name: q.name, look: q.look, hp: q.hp, dead: q.dead, s: q.state }));
 
 function startDuel(a, b) {
   const d = { id: nextDuel++, a: a.id, b: b.id, live: false, score: { [a.id]: 0, [b.id]: 0 }, timer: null };
@@ -222,15 +222,83 @@ function endDuel(d, by, why) {
   // Die Welt sieht die Zurückgekehrten wieder
   for (const q of ps) if (!q.leaving) for (const w of players.values()) if (w.ready && !w.duel && w !== q && !ps.includes(w)) w.conn.send({ t: 'show', id: q.id, name: q.name, look: q.look, hp: q.hp, dead: false });
 }
+
+// ---------- Team-Modus (4 gegen 4) ----------
+// Warteraum (tq) -> bei genug Spielern zwei Teams -> Abstimmung über die Karte -> Countdown -> Match. Ein Match ist ein eigener Raum 'm<id>'.
+// Zum Testen: TEAM_SIZE=1 (2 Spieler reichen)
+const TEAM_N = Math.max(1, +process.env.TEAM_SIZE || 4);
+const TM_VOTE = 15000, TM_CD = 5000, TM_MAX = 8 * 60 * 1000;
+const tq = new Set(), matches = new Map(); let nextMatch = 1;
+const tmSend = (m, obj, except) => { const s = JSON.stringify(obj); for (const id of m.ps) { const q = players.get(id); if (q && q.ready && q.tm && q.tm.m === m && q !== except) q.conn.send(s) } };
+const tmCounts = m => { const c = [0, 0]; for (const id of m.ps) { const q = players.get(id); if (q && q.tm && q.tm.m === m && !q.dead) c[q.tm.side]++ } return c };
+const showToWorld = (qs) => { for (const q of qs) for (const w of players.values()) if (w.ready && !w.duel && !w.tm && w !== q && !qs.includes(w)) w.conn.send({ t: 'show', id: q.id, name: q.name, look: q.look, hp: MAX_HP, dead: false }) };
+function tqUpdate() {
+  for (const id of [...tq]) if (!players.get(id)) tq.delete(id);
+  for (const id of tq) players.get(id).conn.send({ t: 'tqn', n: tq.size, need: TEAM_N * 2 });
+  if (tq.size >= TEAM_N * 2) startMatch([...tq].slice(0, TEAM_N * 2).map(id => players.get(id)));
+}
+function startMatch(list) {
+  const ps = list.slice().sort(() => Math.random() - .5);
+  const m = { id: nextMatch++, ps: ps.map(q => q.id), live: false, over: false, votes: {}, map: -1, seed: Math.floor(Math.random() * 1e9), timers: [] };
+  matches.set(m.id, m);
+  ps.forEach((q, i) => { tq.delete(q.id); releaseItems(q, null); q.imun = false; q.fly = false; q.tm = { m, side: i < TEAM_N ? 0 : 1, idx: i % TEAM_N }; q.hp = MAX_HP; q.dead = false; q.state = null; invites.delete(q.id) });
+  for (const w of players.values()) if (w.ready && !w.duel && !w.tm) for (const q of ps) w.conn.send({ t: 'hide', id: q.id });
+  const info = ps.map(q => ({ id: q.id, name: q.name, look: q.look, side: q.tm.side }));
+  for (const q of ps) q.conn.send({ t: 'tmatch', side: q.tm.side, idx: q.tm.idx, ps: info, left: TM_VOTE / 1000 });
+  m.timers.push(setTimeout(() => tmStart(m), TM_VOTE));
+  console.log('Team-Match #' + m.id + ': ' + ps.map(q => q.name + (q.tm.side ? ' (blau)' : ' (rot)')).join(', '));
+  tqUpdate();
+}
+function tmStart(m) {
+  if (m.over) return;
+  const cnt = [0, 0, 0]; for (const k in m.votes) cnt[m.votes[k]]++;
+  const mx = Math.max(...cnt), best = cnt.map((c, i) => c === mx ? i : -1).filter(i => i >= 0);
+  m.map = best[Math.floor(Math.random() * best.length)];
+  for (const id of m.ps) { const q = players.get(id); if (q && q.tm && q.tm.m === m) q.conn.send({ t: 'tstart', map: m.map, seed: m.seed, side: q.tm.side, idx: q.tm.idx, cd: TM_CD / 1000 }) }
+  m.timers.push(setTimeout(() => { if (m.over) return; m.live = true; for (const id of m.ps) { const q = players.get(id); if (q && q.tm && q.tm.m === m) q.spawnAt = 0 } tmSend(m, { t: 'tgo' }); tmSend(m, { t: 'tcnt', c: tmCounts(m) }) }, TM_CD + 300));
+  m.timers.push(setTimeout(() => { const c = tmCounts(m); tmEnd(m, c[0] === c[1] ? -1 : c[0] > c[1] ? 0 : 1, 'time') }, TM_MAX));
+}
+function tmCheck(m) {
+  if (m.over || m.map < 0) return;
+  const c = tmCounts(m); tmSend(m, { t: 'tcnt', c });
+  if (c[0] === 0 || c[1] === 0) tmEnd(m, c[0] === 0 && c[1] === 0 ? -1 : c[0] === 0 ? 1 : 0, 'wipe');
+}
+function tmFinish(m) { m.over = true; m.timers.forEach(clearTimeout); matches.delete(m.id); }
+function tmEnd(m, win, why) {
+  if (m.over) return; tmFinish(m);
+  const ps = m.ps.map(id => players.get(id)).filter(q => q && q.tm && q.tm.m === m), sides = new Map(ps.map(q => [q.id, q.tm.side]));
+  for (const q of ps) { q.tm = null; q.hp = MAX_HP; q.dead = false; q.spawnAt = Date.now(); q.state = null }
+  for (const q of ps) q.conn.send({ t: 'tmend', win, side: sides.get(q.id), why: why || '', players: worldList(q) });
+  showToWorld(ps);
+  console.log('Team-Match #' + m.id + ' beendet: ' + (win < 0 ? 'unentschieden' : win ? 'blau' : 'rot') + ' (' + why + ')');
+}
+function tmCancel(m) { // Abstimmung abgebrochen: die Übrigen bleiben in der Warteschlange
+  if (m.over) return; tmFinish(m);
+  const ps = m.ps.map(id => players.get(id)).filter(q => q && q.tm && q.tm.m === m);
+  for (const q of ps) { q.tm = null; q.hp = MAX_HP; q.dead = false; q.state = null; tq.add(q.id) }
+  for (const q of ps) q.conn.send({ t: 'tmend', win: -2, why: 'cancel', players: worldList(q) });
+  showToWorld(ps); tqUpdate();
+}
+function matchLeave(p, why) {
+  const t = p.tm; if (!t) return; const m = t.m;
+  tmSend(m, { t: 'leave', id: p.id }, p);
+  p.tm = null; p.hp = MAX_HP; p.dead = false; p.spawnAt = Date.now(); p.state = null;
+  if (!p.leaving) { p.conn.send({ t: 'tmend', win: -3, why, players: worldList(p) }); showToWorld([p]) }
+  if (m.over) return;
+  if (m.map < 0) return tmCancel(m);
+  tmCheck(m);
+}
 function command(p, x, now) {
   const sp = x.indexOf(' '), cmd = (sp < 0 ? x : x.slice(0, sp)).toLowerCase(), arg = sp < 0 ? '' : x.slice(sp + 1).trim();
   switch (cmd) {
     case '/duel': {
+      if (p.tm || tq.has(p.id)) return sys(p, 'Im Team-Modus gibt es keine Duelle.');
       if (p.duel) return sys(p, 'Du bist schon im Duell. Mit /leave verlässt du es.');
       if (!norm(arg)) return sys(p, 'Benutzung: /duel Name');
       const v = findPlayer(arg, null);
       if (!v) return sys(p, 'Spieler „' + arg.slice(0, 16) + '“ ist nicht online.');
       if (v === p) return sys(p, 'Du kannst dich nicht selbst herausfordern.');
+      if (v.tm || tq.has(v.id)) return sys(p, v.name + ' ist gerade im Team-Modus.');
       if (v.duel) return sys(p, v.name + ' ist gerade in einem Duell.');
       invites.set(v.id, { from: p.id, at: now });
       sys(v, p.name + ' fordert dich zum Duell heraus! Schreibe /duelaccept zum Annehmen (oder /duelno).', 'Duell-Anfrage von ' + p.name + ' · /duelaccept');
@@ -242,7 +310,8 @@ function command(p, x, now) {
       if (!inv || now - inv.at > INVITE_MS) { invites.delete(p.id); return sys(p, 'Du hast keine offene Duell-Anfrage.') }
       invites.delete(p.id);
       const c = players.get(inv.from);
-      if (!c || !c.ready || c.duel) return sys(p, 'Der Herausforderer ist nicht mehr verfügbar.');
+      if (!c || !c.ready || c.duel || c.tm || p.tm) return sys(p, 'Der Herausforderer ist nicht mehr verfügbar.');
+      tq.delete(c.id); tq.delete(p.id); tqUpdate();
       return startDuel(c, p);
     }
     case '/duelno': {
@@ -252,6 +321,7 @@ function command(p, x, now) {
       return sys(p, 'Anfrage abgelehnt.');
     }
     case '/leave':
+      if (p.tm) return matchLeave(p, 'leave');
       if (!p.duel) return sys(p, 'Du bist in keinem Duell.');
       return endDuel(p.duel, p, 'leave');
     // ---- Admin-Befehle (für andere unsichtbar, Nicht-Admins sehen nur „Unbekannter Befehl“) ----
@@ -292,10 +362,12 @@ function command(p, x, now) {
 }
 
 function join(conn) {
-  const p = { id: nextId++, conn, ready: false, name: 'Jäger', look: {}, hp: MAX_HP, dead: false, spawnAt: Date.now(), k: 0, d: 0, last: {}, state: null, duel: null, items: new Set() };
+  const p = { id: nextId++, conn, ready: false, name: 'Jäger', look: {}, hp: MAX_HP, dead: false, spawnAt: Date.now(), k: 0, d: 0, last: {}, state: null, duel: null, tm: null, items: new Set() };
   players.set(p.id, p);
   return p;
 }
+// Lobby schwebt hoch über der Karte: wer dort oben ist, kann nicht getroffen werden und nichts treffen
+const inLobby = q => !q.duel && !q.tm && !!(q.state && Array.isArray(q.state.p) && q.state.p[1] > 250 && q.state.p[1] < 400);
 function handle(p, m) {
   if (!m || typeof m.t !== 'string') return;
   const now = Date.now();
@@ -316,6 +388,15 @@ function handle(p, m) {
       p.state = { p: m.p, q: m.q, w: m.w, l: m.l, k: m.k ? 1 : 0, sc: m.sc ? 1 : 0 };
       sendRoom(Object.assign({ t: 's', id: p.id }, p.state), p);
       break;
+    case 'rename': { // Namen in der Umkleide ändern
+      if (!p.ready) return;
+      const n = cleanName(m.name);
+      if (n === p.name || now - (p.last.rename || 0) < 2000) return;
+      p.last.rename = now; p.name = n; entry(n).name = n;
+      sendRoom({ t: 'rename', id: p.id, name: n }, p);
+      broadcast({ t: 'lb', lb: lbData() });
+      break;
+    }
     case 'look':
       if (!p.ready) return; p.look = cleanLook(m.look); sendRoom({ t: 'look', id: p.id, look: p.look }, p); break;
     case 'shot':
@@ -325,6 +406,8 @@ function handle(p, m) {
       const v = players.get(m.id), w = m.w;
       if (!p.ready || p.dead || !v || !v.ready || v.dead || v === p || !(w in DMG)) return;
       if (roomOf(p) !== roomOf(v)) return;                 // Welt und Duell sind getrennt
+      if (inLobby(p) || inLobby(v)) return;                // in der Lobby ist Waffenstillstand
+      if (p.tm && (!p.tm.m.live || v.tm.side === p.tm.side)) return; // Team-Match: erst nach dem Countdown, kein Friendly Fire
       if (p.duel && (!p.duel.live || (w !== 'rifle' && w !== 'ar'))) return; // im Duell: erst nach dem Countdown, nur Sturm- und Jagdgewehr
       if (v.imun) return;
       if (now - v.spawnAt < SPAWN_SHIELD) return;
@@ -332,7 +415,7 @@ function handle(p, m) {
       if (p.last[w] && now - p.last[w] < gap) return; p.last[w] = now;
       const n = Math.max(1, Math.min(PELLETS[w] || 1, m.c | 0 || 1));
       let dmg = Math.round(DMG[w] * n * (m.h ? HEAD_BONUS : 1));
-      if (v.items.has('vest') && !v.duel) dmg = Math.max(1, Math.round(dmg / 2)); // Kampfschutzweste: halber Schaden
+      if (v.items.has('vest') && !v.duel && !v.tm) dmg = Math.max(1, Math.round(dmg / 2)); // Kampfschutzweste: halber Schaden
       v.hp = Math.max(0, v.hp - dmg);
       sendRoom({ t: 'hp', id: v.id, hp: v.hp, by: p.id, dmg }, v, true);
       if (v.hp <= 0) {
@@ -340,6 +423,9 @@ function handle(p, m) {
         if (p.duel) { // Duell-Kills zählen nicht fürs Leaderboard
           p.duel.score[p.id] = (p.duel.score[p.id] | 0) + 1;
           sendRoom({ t: 'kill', k: p.id, kn: p.name, v: v.id, vn: v.name, w, duel: 1, sc: p.duel.score }, p, true);
+        } else if (p.tm) { // Team-Kills zählen nicht fürs Leaderboard
+          sendRoom({ t: 'kill', k: p.id, kn: p.name, v: v.id, vn: v.name, w, tm: 1 }, p, true);
+          tmCheck(p.tm.m);
         } else {
           p.k++; v.d++;
           entry(p.name).kills++; entry(v.name).deaths++; saveBoard();
@@ -359,7 +445,7 @@ function handle(p, m) {
       break;
     }
     case 'respawn':
-      if (!p.ready || !p.dead) return;
+      if (!p.ready || !p.dead || p.tm) return;
       p.dead = false; p.hp = MAX_HP; p.spawnAt = now;
       sendRoom({ t: 'spawn', id: p.id, hp: p.hp }, p, true); break;
     case 'chat': { // Chatnachricht an alle (auch an den Absender, damit er sie oben rechts sieht)
@@ -372,7 +458,7 @@ function handle(p, m) {
       break;
     }
     case 'dropopen': {
-      if (!p.ready || p.dead || p.duel) return;
+      if (!p.ready || p.dead || p.duel || p.tm || inLobby(p)) return;
       if (!drop || drop.taken || m.id !== drop.id) return;
       if (now < drop.openAt - 700) return p.conn.send({ t: 'dropno', x: 'Die Kiste ist noch verschlossen.' });
       const pool = freeItems(); if (!pool.length) return;
@@ -383,6 +469,21 @@ function handle(p, m) {
       removeDrop('taken', p, item);
       break;
     }
+    case 'tq': // Warteraum für den Team-Modus betreten/verlassen
+      if (!p.ready || p.duel || p.tm) return;
+      if (m.on) { if (p.dead) return; tq.add(p.id) } else tq.delete(p.id);
+      tqUpdate(); break;
+    case 'tvote':
+      if (!p.tm || p.tm.m.map >= 0 || !(m.map >= 0 && m.map <= 2)) return;
+      p.tm.m.votes[p.id] = m.map | 0;
+      { const c = [0, 0, 0]; for (const k in p.tm.m.votes) c[p.tm.m.votes[k]]++; tmSend(p.tm.m, { t: 'tvotes', v: c }) }
+      break;
+    case 'tleave':
+      if (p.tm) matchLeave(p, 'leave');
+      break;
+    case 'tco': // Kiste im Team-Match geöffnet: für alle anderen verschwindet sie
+      if (!p.tm || !p.tm.m.live || !Number.isInteger(m.i)) return;
+      tmSend(p.tm.m, { t: 'tco', i: m.i, by: p.id }, p); break;
     case 'lb':
       p.conn.send({ t: 'lb', lb: lbData() }); break;
   }
@@ -391,9 +492,12 @@ function leave(p) {
   if (!players.has(p.id)) return;
   p.leaving = true;
   if (p.duel) endDuel(p.duel, p, 'dc');
+  if (p.tm) matchLeave(p, 'dc');
   releaseItems(p, null);
   invites.delete(p.id);
+  tq.delete(p.id);
   players.delete(p.id);
+  tqUpdate();
   if (p.ready) { sendRoom({ t: 'leave', id: p.id }, p); broadcast({ t: 'lb', lb: lbData() }); console.log(p.name + ' ist gegangen') }
 }
 
