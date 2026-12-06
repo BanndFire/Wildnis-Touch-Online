@@ -252,6 +252,23 @@ body.title #lobbyBtn,body.dress #lobbyBtn{display:none!important}
 #specBar button{border:0;border-radius:999px;padding:9px 16px;background:var(--acc);color:#13233f;font:700 15px 'Chakra Petch',sans-serif;cursor:pointer}
 body.spec #wheel,body.spec #cross,body.spec #ammo,body.spec #fire,body.spec #aim,body.spec #hpPill{display:none!important}
 body.title #voteOv,body.dress #voteOv,body.title #teamHud,body.dress #teamHud,body.title #specBar,body.dress #specBar{display:none!important}
+
+/* Duell-Menü */
+#dmName{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:2px solid #ffffff33;background:#0e1a2e;color:#fff;font:700 17px 'Chakra Petch',sans-serif;outline:none}
+#dmName:focus{border-color:var(--acc)}
+#dmChips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+#dmChips button{border:1px solid #ffffff44;background:#13233f;color:#fff;border-radius:999px;padding:5px 12px;font:600 14px 'Chakra Petch',sans-serif;cursor:pointer}
+.dmH{margin:12px 0 6px;color:var(--acc);font-weight:700}
+#dmMaps{display:grid;gap:8px;margin-bottom:14px}
+#dmMaps button{display:flex;align-items:center;gap:12px;text-align:left;padding:11px 14px;border-radius:12px;border:2px solid #ffffff33;background:#13233f;color:#fff;font:700 16px 'Chakra Petch',sans-serif;cursor:pointer}
+#dmMaps button small{display:block;font-weight:500;opacity:.7;font-size:13px}
+#dmMaps button.sel{border-color:var(--acc);background:#1b3358}
+#dmMaps button span.i{font-size:26px}
+#duelInv{position:fixed;left:50%;top:92px;transform:translateX(-50%);z-index:6;width:min(360px,92vw);background:rgba(10,20,40,.92);border:2px solid #ff6b6b;border-radius:16px;padding:12px 14px;text-align:center;font-family:'Chakra Petch',sans-serif;color:#fff;box-shadow:0 0 30px #ff6b6b44}
+#duelInv .dr{display:flex;gap:10px;margin-top:10px}
+#duelInv button{flex:1;border:0;border-radius:10px;padding:10px;font:700 15px 'Chakra Petch',sans-serif;cursor:pointer}
+#duelInv #diYes{background:#5ad17a;color:#10301c}#duelInv #diNo{background:#ff6b6b;color:#3a0f16}
+body.title #duelInv{display:none!important}
 </style></head><body class="title">
 <div id="flashOv"></div><canvas id="gogCv"></canvas><div id="gogOv"></div>
 <div id="hud"><div class="hl">
@@ -276,6 +293,7 @@ body.title #voteOv,body.dress #voteOv,body.title #teamHud,body.dress #teamHud,bo
 <div id="cross"><i class="d"></i><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i></div>
 <div id="toast"></div>
 <div id="teamHud" class="hidden"></div>
+<div id="duelInv" class="hidden"><div id="duelInvT"></div><div class="dr"><button id="diYes" type="button">Annehmen (J)</button><button id="diNo" type="button">Ablehnen (K)</button></div></div>
 <div id="voteOv" class="hidden"><div class="vh">ABSTIMMUNG · <span id="voteLeft">15</span> s</div><div id="voteTeam"></div><div id="voteBtns"></div></div>
 <div id="specBar" class="hidden"><span>👁 Zuschauer · Fliegen mit Leertaste/Shift</span><button id="specLobby" type="button">Zur Lobby (U)</button></div>
 <div id="dropOv" class="hidden"><div class="dTop">RANDOM DROP</div><div class="dRing"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="44"/><circle class="fg" id="dropArc" cx="50" cy="50" r="44"/></svg><b id="dropNum">1:00</b></div><div class="dTxt" id="dropTxt"></div></div>
@@ -300,7 +318,7 @@ body.title #voteOv,body.dress #voteOv,body.title #teamHud,body.dress #teamHud,bo
 <p class="hint">Touch: auf dem Bild wischen = umschauen, links der Joystick (ganz ausgelenkt = Sprint), rechts die Buttons. Finger auf dem Bild kurz still halten = Zielen: dann weiter wischen zum Umschauen und mit der linken Hand auf den Joystick tippen zum Schiessen. Die kleinen Sechsecke unten wechseln die Waffe, „Laden“ lädt nach. Mit Maus und Tastatur geht es auch: ins Bild klicken fängt die Maus ein, Esc gibt sie frei.</p>
 <div class="mp"><input id="pname" maxlength="16" placeholder="Dein Name" autocomplete="off" autocapitalize="words" enterkeyhint="go" aria-label="Dein Name für das Online-Spiel"><button class="go" id="goOnline" type="button">Online kämpfen</button></div>
 <button class="go alt" id="go" type="button">Allein jagen</button>
-<p class="hint" style="opacity:.6">Version 12 · Team-Modus 4 gegen 4 (Schild in der Lobby) · Lobby mit Umkleide, Absprung in die Map · Random Drop alle 10 Minuten mit Spezial-Gegenständen (Autoaim-Zielfernrohr, Tech-Brille, Kampfweste, Sprint-Schuhe) · Admin-Befehle, Duell-Modus, Fleisch-Vorrat, Chat, Karte, hellere Nacht · Zielfernrohre, Nachladen · Tab oder Pokal = Leaderboard · T = Chat (/duel Name = Duell) · M oder Minikarte antippen = große Karte</p>
+<p class="hint" style="opacity:.6">Version 14 · Duell mit Menü und 3 Karten (Arena, Piratenschiff, Gebäude) · Team-Modus 2v2 bis 5v5 · Lobby mit Umkleide, Absprung in die Map · Random Drop alle 10 Minuten mit Spezial-Gegenständen (Autoaim-Zielfernrohr, Tech-Brille, Kampfweste, Sprint-Schuhe) · Admin-Befehle, Duell-Modus, Fleisch-Vorrat, Chat, Karte, hellere Nacht · Zielfernrohre, Nachladen · Tab oder Pokal = Leaderboard · T = Chat (/duel Name = Duell) · M oder Minikarte antippen = große Karte</p>
 </div></div>
 <div id="dress" class="hidden">
 <div id="dressTitle"><h1>Umkleideraum</h1><p>Hier änderst du Namen und Aussehen, so oft du willst. Mit gedrückter Maus ziehen dreht die Figur, das Mausrad zoomt.</p></div>
@@ -315,6 +333,7 @@ body.title #voteOv,body.dress #voteOv,body.title #teamHud,body.dress #teamHud,bo
 <label class="sl">Umschau-Empfindlichkeit <input type="range" id="sens" min="0.4" max="2" step="0.1" value="1"></label>
 <button class="go sm" id="bindReset" type="button">Standard wiederherstellen</button></div></div>
 <div class="ov hidden" id="bigmap"><div class="card panel" style="max-width:min(96vw,calc(100vh - 40px))"><div class="ph"><h2>Karte</h2><button class="x" id="bmX" type="button">Schliessen</button></div><canvas id="bm" width="1000" height="1000"></canvas><div id="bmLeg">Pfeil = du · Gelbe Kästchen = ungeöffnete Kisten · Blaue Raute = Drop-Kiste · Taste M = Karte</div></div></div>
+<div class="ov hidden" id="duelMenu"><div class="card panel"><div class="ph"><h2>Duell</h2><button class="x" id="dmX" type="button">Schliessen</button></div><p style="margin:0 0 8px">Gib den Namen des Spielers ein, den du herausfordern willst. Er muss die Anfrage erst annehmen.</p><input id="dmName" maxlength="24" autocomplete="off" placeholder="Name des Herausgeforderten" enterkeyhint="go"><div id="dmChips"></div><div class="dmH">Karte wählen</div><div id="dmMaps"></div><button class="go" id="dmGo" type="button">Herausfordern</button></div></div>
 <div class="ov hidden" id="lb"><div class="card panel"><div class="ph"><h2>Leaderboard</h2><button class="x" id="lbX" type="button">Schliessen</button></div><div id="lbBody"></div></div></div>
 <div class="ov hidden" id="win"><div class="card" style="text-align:center">
 <h1>Jagd geschafft!</h1><div class="big" id="wt">0:00</div><p class="lead" id="wh"></p>
@@ -760,7 +779,7 @@ const RX=SX,RY=160,RZ=SZ,roomG=new T.Group();roomG.position.set(RX,RY,RZ);scene.
 roomG.visible=false;
 
 // ---- Lobby: schwebende Plattform hoch über der Karte (Absprung = Battle-Royale-Landung) ----
-const LX=SX,LZ=SZ-90,LY=300,lobbyG=new T.Group(),LOBBY_PAD={x:LX,z:LZ-15.5};let lobbyPadM=null;const lobbySigns=[],lobbyTargets=[];let signTeam=null,tlBoardDraw=null;
+const LX=SX,LZ=SZ-90,LY=300,lobbyG=new T.Group(),LOBBY_PAD={x:LX,z:LZ-15.5};let lobbyPadM=null;const lobbySigns=[],lobbyTargets=[];let tlBoardDraw=null;
 const TLX=LX+150,TLZ=LZ,TLY=300,tlG=new T.Group(),tlCP=[];tlG.position.set(TLX,TLY,TLZ);scene.add(tlG);
 lobbyG.position.set(LX,LY,LZ);scene.add(lobbyG);
 {let dark0=null;const stone=M(0xd9dfee,{emissive:0x1b2a44,emissiveIntensity:.6,roughness:.8}),wood=M(0xb98a5a,{emissive:0x2a1a0c,emissiveIntensity:.5}),rock=MF(0x4a4f63,{emissive:0x0c1220,emissiveIntensity:.5}),
@@ -797,7 +816,9 @@ lobbyG.position.set(LX,LY,LZ);scene.add(lobbyG);
   const tx=new T.CanvasTexture(c);tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.repeat.set(1,4);const m=new T.Mesh(new T.PlaneGeometry(5,14),new T.MeshBasicMaterial({map:tx}));m.rotation.x=-PI2;m.position.set(19,.045,0);lobbyG.add(m)}
  sign([['▼ SPRING AB ▼',70],['Battle Royale',44]],'#7a1020','#ffd24d',640,200,10,3.1,19.6,6.5,0,-PI2);
  sign([['LOBBY',90]],'#13233f','#ffffff',420,160,5,1.9,0,5.2,21.2,PI);
- signTeam=sign([['TEAM 4v4',84],['Schiess drauf!',40]],'#0e3a5c','#7fe0ff',640,200,9,2.8,-19.6,6.5,0,PI2);lobbyTargets.push(signTeam);
+ sign([['TEAM-MODUS',64],['Schiess auf eine Teamgröße',30]],'#13233f','#7fe0ff',720,200,12,3.3,-19.6,10.6,0,PI2);
+ {const m=sign([['DUEL',104],['⚔ 1 gegen 1',38]],'#5a1020','#ffd24d',480,210,5.6,2.45,-19.6,6.9,16.2,PI2);m.userData.duel=true;lobbyTargets.push(m)}
+ [2,3,4,5].forEach((n,i)=>{const m=sign([[n+'v'+n,110]],'#0e3a5c','#7fe0ff',360,200,4.6,2.55,-19.6,6.9,-8.1+i*5.4,PI2);m.userData.size=n;lobbyTargets.push(m)});
  // ---- Team-Warteraum: eigene Plattform mit Parcours in den Himmel (Checkpoints, Fallen = zurück zum Checkpoint) ----
  const tl=(g,m,x,y,z,col)=>{const o=mesh(g,m,tlG,x,y,z);o.castShadow=false;if(col!==false)camCol.push(o);return o};
  const tls=(w,h,d,x,y,z)=>solids.push({x:TLX+x,y:TLY+y,z:TLZ+z,w,h,d,base:{x:TLX+x,y:TLY+y,z:TLZ+z}});
@@ -807,10 +828,10 @@ lobbyG.position.set(LX,LY,LZ);scene.add(lobbyG);
  const tem=new T.Mesh(new T.RingGeometry(3,3.5,40),tglow);tem.rotation.x=-PI2;tem.position.set(0,.05,0);tlG.add(tem);
  for(const [x,z] of [[-12,-12],[-12,12],[12,-12],[12,12]]){tl(C(.12,.15,3,8),dark0,x,1.5,z);tl(S(.4,12,8),warm,x,3.2,z,false)}
  {const w=640,h=240,c=document.createElement('canvas');c.width=w;c.height=h;const tex=new T.CanvasTexture(c);
-  tlBoardDraw=(n,need)=>{const g=c.getContext('2d');g.fillStyle='#0e2a44';g.fillRect(0,0,w,h);g.strokeStyle='#7fe0ff';g.lineWidth=8;g.strokeRect(8,8,w-16,h-16);g.textAlign='center';g.textBaseline='middle';
-   g.fillStyle='#7fe0ff';g.font='700 60px "Russo One","Chakra Petch",sans-serif';g.fillText('WARTERAUM',w/2,62);g.fillStyle='#fff';g.font='700 84px "Russo One","Chakra Petch",sans-serif';g.fillText(n+' / '+need,w/2,148);
-   g.fillStyle='#9fb8cc';g.font='600 30px "Chakra Petch",sans-serif';g.fillText('Spieler · Start bei '+need+' Spielern',w/2,206);tex.needsUpdate=true};tlBoardDraw(0,8);
-  const m=new T.Mesh(new T.PlaneGeometry(9,3.4),new T.MeshBasicMaterial({map:tex,side:T.DoubleSide}));m.position.set(0,5.6,-13.6);tlG.add(m);lobbySigns.push(()=>tlBoardDraw(tlN,tlNeed))}
+  tlBoardDraw=(n,need,sz)=>{const g=c.getContext('2d');g.fillStyle='#0e2a44';g.fillRect(0,0,w,h);g.strokeStyle='#7fe0ff';g.lineWidth=8;g.strokeRect(8,8,w-16,h-16);g.textAlign='center';g.textBaseline='middle';
+   g.fillStyle='#7fe0ff';g.font='700 60px "Russo One","Chakra Petch",sans-serif';g.fillText('WARTERAUM '+sz+'v'+sz,w/2,62);g.fillStyle='#fff';g.font='700 84px "Russo One","Chakra Petch",sans-serif';g.fillText(n+' / '+need,w/2,148);
+   g.fillStyle='#9fb8cc';g.font='600 30px "Chakra Petch",sans-serif';g.fillText('Spieler · Start bei '+need+' Spielern',w/2,206);tex.needsUpdate=true};tlBoardDraw(0,8,4);
+  const m=new T.Mesh(new T.PlaneGeometry(9,3.4),new T.MeshBasicMaterial({map:tex,side:T.DoubleSide}));m.position.set(0,5.6,-13.6);tlG.add(m);lobbySigns.push(()=>tlBoardDraw(tlN,tlNeed,tlSize))}
  sign([['PARCOURS ➜',64],['zum Zeitvertreib',36]],'#13233f','#2ecc71',560,190,7,2.4,13.4,4.4,0,PI2*0+(-PI2));
  tlCP.push({x:TLX-6,y:TLY,z:TLZ});
  {const CX=30,CZ=0,N=44;let last=null;
@@ -899,7 +920,7 @@ const MEAT={deer:30,fox:20,rabbit:10},MEATN={deer:'Rehfleisch',fox:'Fuchsfleisch
 let flying=false,flyUpT=0,inDuel=false,duelFreeze=false,duelOpp=null,duelSc=[0,0],duelSave=null,duelSide=0,duelTimers=[];
 // Spezial-Gegenstände aus dem Random Drop (der Server entscheidet, wer was hat)
 const myItems={aimscope:0,goggles:0,vest:0,boots:0},ITEMN={aimscope:'Autoaim-Zielfernrohr',goggles:'Tech-Brille',vest:'Kampfschutzweste',boots:'Sprint-Schuhe'};
-let autoW=null,gogOn=false,drop=null,gogActive=false,inLobby=false,inTL=false,inTeam=false,spec=false,tmSide=-1,tmIdx=0,tmap=null,tmCnt=[0,0],tmVoteOn=false,tmVoteEnd=0,tmSel=-1,tlN=0,tlNeed=8;
+let autoW=null,gogOn=false,drop=null,gogActive=false,inLobby=false,inTL=false,inTeam=false,spec=false,tmSide=-1,tmIdx=0,tmap=null,tmCnt=[0,0],tmVoteOn=false,tmVoteEnd=0,tmSel=-1,tlN=0,tlNeed=8,tlSize=4;
 const hasScope=id=>scoped[id]||(autoW===id&&!inDuel);
 const syncScopes=()=>{for(const k in models)if(models[k].userData.scope)models[k].userData.scope.visible=!!hasScope(k)};
 const animals=[];
@@ -937,7 +958,7 @@ $('sens').value=sens;$('sens').addEventListener('input',e=>{sens=+e.target.value
 
 // ================= Eingabe =================
 addEventListener('keydown',e=>{
- if(e.target&&e.target.tagName==='INPUT'){if(e.key==='Enter'){if(e.target.id==='pname')goOnline();else if(e.target.id==='chatIn')sendChat();else if(e.target.id==='dName')leaveDress()}else if(e.key==='Escape'&&e.target.id==='chatIn')closePanels();return}
+ if(e.target&&e.target.tagName==='INPUT'){if(e.key==='Enter'){if(e.target.id==='pname')goOnline();else if(e.target.id==='chatIn')sendChat();else if(e.target.id==='dName')leaveDress();else if(e.target.id==='dmName')duelSend()}else if(e.key==='Escape'&&e.target.id==='chatIn')closePanels();return}
  const code=normCode(e);
  if(capture){e.preventDefault();const [a,i]=capture;
   if(code==='Escape'){}else if(code==='Backspace'||code==='Delete')binds[a][i]='';
@@ -958,7 +979,7 @@ addEventListener('keydown',e=>{
  if(is('use',code))useChest();
  if(is('next',code))switchW(1);
  if(is('prev',code))switchW(-1);
- if(is('lamp',code))toggleLamp();if(is('goggles',code))toggleGog();if(is('lobby',code))toLobby();if(tmVoteOn&&!inTeam&&/^Digit[123]$/.test(code))voteMap(+code.slice(5)-1);
+ if(is('lamp',code))toggleLamp();if(is('goggles',code))toggleGog();if(is('lobby',code))toLobby();if(invOn&&code==='KeyJ')duelAnswer(true);if(invOn&&code==='KeyK')duelAnswer(false);if(tmVoteOn&&!inTeam&&/^Digit[123]$/.test(code))voteMap(+code.slice(5)-1);
  if(is('reload',code))startReload()});
 addEventListener('keyup',e=>{const c=normCode(e);keys[c]=false;if(e.key==='Control'||isGlobe(e))keys.ControlLeft=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;fireHeld=aimHeld=false});
@@ -1058,8 +1079,8 @@ function renderAmmo(){const id=inv[cur],el=$('ammo');if(!MAG[id]){el.textContent
  el.textContent=reloadT>0?'lädt …':ammo[id]+' / '+MAG[id];el.classList.toggle('low',reloadT<=0&&ammo[id]<=Math.ceil(MAG[id]/4))}
 function startReload(){const id=inv[cur];if(!MAG[id]||reloadT>0||ammo[id]>=MAG[id]||dead)return;reloadId=id;reloadDur=RLD[id];reloadT=reloadDur;renderAmmo()}
 function toggleLamp(){lampOn=!lampOn;lantern.visible=lampOn;$('lampPill').textContent=lampOn?'Laterne an':'Laterne aus';renderInv();toast(lampOn?'Laterne an':'Laterne aus')}
-function togglePanel(id){if(dressing)return;if(id==='bigmap'&&inDuel){toast('Im Duell gibt es keine Karte');return}const el=$(id),open=el.classList.contains('hidden');closePanels();if(open){el.classList.remove('hidden');paused=true;fireHeld=aimHeld=false;try{if(document.pointerLockElement)document.exitPointerLock()}catch(_){}if(id==='inv')renderInv();else if(id==='lb'){renderLb();netSend({t:'lb'})}else if(id==='bigmap')renderBigMap();else renderBinds()}}
-function closePanels(){$('chatBar').classList.add('hidden');$('bigmap').classList.add('hidden');try{$('chatIn').blur()}catch(_){}$('inv').classList.add('hidden');$('lb').classList.add('hidden');$('set').classList.add('hidden');capture=null;paused=false;for(const k in keys)keys[k]=false}
+function togglePanel(id){if(dressing)return;if(id==='bigmap'&&inDuel){toast('Im Duell gibt es keine Karte');return}const el=$(id),open=el.classList.contains('hidden');closePanels();if(open){el.classList.remove('hidden');paused=true;fireHeld=aimHeld=false;try{if(document.pointerLockElement)document.exitPointerLock()}catch(_){}if(id==='inv')renderInv();else if(id==='lb'){renderLb();netSend({t:'lb'})}else if(id==='bigmap')renderBigMap();else if(id==='duelMenu')renderDuelMenu();else renderBinds()}}
+function closePanels(){$('chatBar').classList.add('hidden');$('bigmap').classList.add('hidden');try{$('chatIn').blur()}catch(_){}$('inv').classList.add('hidden');$('lb').classList.add('hidden');$('set').classList.add('hidden');$('duelMenu').classList.add('hidden');capture=null;paused=false;for(const k in keys)keys[k]=false}
 let promptC=null;function renderPrompt(force){const c=inLobby?null:nearChest(),mt=c||inLobby?null:nearMeat(),pd=(!c&&!mt&&nearPad())?PADOBJ:null,key=c||mt||pd;if(key===promptC&&!force)return;promptC=key;const p=$('prompt');
  if(!key||!running){p.classList.add('hidden');return}
  if(pd){p.innerHTML='<kbd>'+keyName(binds.use[0]||binds.use[1])+'</kbd>Umkleide betreten';p.classList.remove('hidden');return}
@@ -1151,6 +1172,7 @@ function drawMM(nb){const c=mctx,R=MMR,s=R/MRANGE,cs=Math.cos(yaw),sn=Math.sin(y
  c.strokeStyle='rgba(255,255,255,.55)';c.lineWidth=2;c.beginPath();c.arc(R,R,R-1.5,0,PI*2);c.stroke()}
 // ================= Duell-Arena (hoch über der Karte, ganz getrennt von der Welt) =================
 const ADX=440,ADY=300,ADZ=0;
+const DMAP0={name:'Arena',x0:ADX,y0:ADY,z0:ADZ,hx:29.4,hz:19.4,top:13,light:.6,spawns:[[ADX-25,ADY+.05,ADZ,-PI/2],[ADX+25,ADY+.05,ADZ,PI/2]]};let dmap=DMAP0,duelFromLobby=false;const dmaps=[DMAP0];
 const duelLight=new T.HemisphereLight(0xffffff,0x6b7480,0);scene.add(duelLight);
 {const fl=MF(0x59606b),wl=MF(0x8f8778),bl=MF(0x6f6a60),st=MF(0xb59a6a);
  const bx=(w,h,d,x,y,z,m)=>hb(w,h,d,m,ADX+x,ADY+y,ADZ+z,true);
@@ -1161,24 +1183,27 @@ const duelLight=new T.HemisphereLight(0xffffff,0x6b7480,0);scene.add(duelLight);
  bx(12,4.2,4,0,2.1,-18,st);
  // Blöcke als Deckung (Mitte, Ecken, niedrige Blöcke)
  for(const [x,z,w,d,h] of [[-14,-9,6,2,2.4],[14,-9,6,2,2.4],[-14,10,6,2,2.4],[14,10,6,2,2.4],[0,2,4,6,3],[-8,-3,2,2,1.6],[8,-3,2,2,1.6]])bx(w,h,d,x,h/2,z,bl)}
-function duelSpawn(){const x=ADX+(duelSide?25:-25);pos.set(x,ADY+.05,ADZ);vel.set(0,0,0);yaw=duelSide?PI/2:-PI/2;pitch=0;camY=pos.y;swimming=false;grounded=false;fireHeld=aimHeld=false}
+function duelSpawn(){const q=dmap.spawns[duelSide?1:0];pos.set(q[0],q[1],q[2]);vel.set(0,0,0);yaw=q[3];pitch=0;camY=pos.y;swimming=false;grounded=false;fireHeld=aimHeld=false}
 function renderDuelHud(){const h=$('duelHud');if(!inDuel){h.classList.add('hidden');return}h.classList.remove('hidden');
  if(inTeam){h.innerHTML='🛡 Du bist <b style="color:'+(tmSide?'#6bb8ff':'#ff6b6b')+'">Team '+(tmSide?'BLAU':'ROT')+'</b> · <span style="color:#ff6b6b">ROT '+tmCnt[0]+'</span> : <span style="color:#6bb8ff">'+tmCnt[1]+' BLAU</span> lebend';return}
  h.innerHTML='⚔ Duell gegen <b style="color:var(--acc)">'+esc(duelOpp?duelOpp.name:'?')+'</b> · '+duelSc[0]+' : '+duelSc[1]+' <span style="opacity:.65;font-weight:500">· /leave</span>'}
 function duelLoadout(){for(const k in scoped)delete scoped[k];scopes=1;scoped.rifle=true;stash.deer=stash.fox=stash.rabbit=MAXSTASH;for(const k in MAG)ammo[k]=MAG[k];reloadT=0}
 function duelShowWeapons(){syncScopes();for(const k in models)models[k].visible=false;models[inv[cur]].visible=true;renderWheel();renderInv();renderAmmo()}
 function enterDuel(m){if(inDuel||!m||!m.opp)return;
+ duelFromLobby=inLobby&&!inTL;inLobby=false;invOn=false;$('duelInv').classList.add('hidden');
+ if(dressing){dressing=false;dragRot=null;roomG.visible=false;models[inv[cur]].visible=true;document.body.classList.remove('dress');$('dress').classList.add('hidden')}
+ dmap=ensureDuelMap(Math.max(0,Math.min(2,m.map|0)));
  duelSave={inv:inv.slice(),cur,scopes,scoped:Object.assign({},scoped),stash:Object.assign({},stash),ammo:Object.assign({},ammo),px:pos.x,py:pos.y,pz:pos.z,yaw,pitch};
  closePanels();flying=false;inDuel=true;duelSide=m.side?1:0;duelOpp={id:m.opp.id,name:m.opp.name};duelSc=[0,0];
  for(const r of [...remotes.values()])dropRemote(r);remotes.clear();addRemote({id:m.opp.id,name:m.opp.name,look:m.opp.look,hp:100,dead:false});
  // Ausrüstung: Sturmgewehr, Jagdgewehr mit Zielfernrohr, alles Fleisch voll
  inv.length=0;inv.push('ar','rifle');cur=0;duelLoadout();duelShowWeapons();
  dead=false;Pl.visible=true;$('deadOv').classList.add('hidden');setHp(100);
- duelSpawn();duelLight.intensity=.6;document.body.classList.add('duel');try{$('nd').parentElement.style.display='none'}catch(_){}
+ duelSpawn();duelLight.intensity=dmap.light;document.body.classList.add('duel');try{$('nd').parentElement.style.display='none'}catch(_){}
  duelFreeze=true;renderDuelHud();countOnline();
  const el=$('duelCd'),show=t=>{el.textContent=t;el.classList.remove('hidden')};duelTimers.forEach(clearTimeout);show('3');
  duelTimers=[setTimeout(()=>show('2'),1000),setTimeout(()=>show('1'),2000)];
- toast('Duell gegen '+duelOpp.name+'!')}
+ toast('Duell gegen '+duelOpp.name+' · '+dmap.name+'!')}
 function duelGo(){if(!inDuel)return;duelFreeze=false;const el=$('duelCd');el.textContent='LOS!';el.classList.remove('hidden');duelTimers.forEach(clearTimeout);duelTimers=[setTimeout(()=>el.classList.add('hidden'),900)]}
 function exitDuel(m){if(!inDuel)return;inDuel=false;duelFreeze=false;duelTimers.forEach(clearTimeout);duelTimers=[];$('duelCd').classList.add('hidden');renderDuelHud();
  document.body.classList.remove('duel');duelLight.intensity=0;try{$('nd').parentElement.style.display=''}catch(_){}
@@ -1187,6 +1212,7 @@ function exitDuel(m){if(!inDuel)return;inDuel=false;duelFreeze=false;duelTimers.
   pos.set(S.px,S.py,S.pz);vel.set(0,0,0);yaw=S.yaw;pitch=S.pitch;camY=pos.y;grounded=false;duelShowWeapons()}
  dead=false;Pl.visible=true;$('deadOv').classList.add('hidden');setHp(100);fireHeld=aimHeld=false;
  for(const r of [...remotes.values()])dropRemote(r);remotes.clear();for(const q of (m&&m.players)||[])addRemote(q);countOnline();
+ if(duelFromLobby){duelFromLobby=false;inLobby=true;placeInLobby(false)}
  duelOpp=null;if(m&&m.msg){toast(m.msg);feed('<b>⚔</b> '+esc(m.msg),false,true)}}
 const wxNow={cloud:0,rain:0,fog:0,storm:0};let lightT=4,flash=0;
 const cTop=new T.Color(),cHor=new T.Color(),cTmp=new T.Color(),sunDir=new T.Vector3();
@@ -1276,7 +1302,7 @@ function step(dt){
  for(const t of colliders){const dx=pos.x-t.x,dz=pos.z-t.z;if(dx>3||dx<-3||dz>3||dz<-3)continue;const d=Math.hypot(dx,dz),m=t.r+HW;
   if(d<m&&pos.y<H(t.x,t.z)+3){const k=(m-d)/(d||1);pos.x+=dx*k;pos.z+=dz*k}}
  if(!inTeam){pos.x=clamp(pos.x,-478,478);pos.z=clamp(pos.z,-505,470)}
- if(inTeam&&tmap){pos.x=clamp(pos.x,tmap.x0-tmap.hx,tmap.x0+tmap.hx);pos.z=clamp(pos.z,tmap.z0-tmap.hz,tmap.z0+tmap.hz);if(pos.y>tmap.y0+tmap.top){pos.y=tmap.y0+tmap.top;if(vel.y>0)vel.y=0}if(pos.y<tmap.y0-8){if(spec)pos.y=tmap.y0+2;else tmSpawn()}}else if(inDuel){pos.x=clamp(pos.x,ADX-29.4,ADX+29.4);pos.z=clamp(pos.z,ADZ-19.4,ADZ+19.4);if(pos.y>ADY+13){pos.y=ADY+13;if(vel.y>0)vel.y=0}if(pos.y<ADY-8)duelSpawn()}
+ if(inTeam&&tmap){pos.x=clamp(pos.x,tmap.x0-tmap.hx,tmap.x0+tmap.hx);pos.z=clamp(pos.z,tmap.z0-tmap.hz,tmap.z0+tmap.hz);if(pos.y>tmap.y0+tmap.top){pos.y=tmap.y0+tmap.top;if(vel.y>0)vel.y=0}if(pos.y<tmap.y0-8){if(spec)pos.y=tmap.y0+2;else tmSpawn()}}else if(inDuel){pos.x=clamp(pos.x,dmap.x0-dmap.hx,dmap.x0+dmap.hx);pos.z=clamp(pos.z,dmap.z0-dmap.hz,dmap.z0+dmap.hz);if(pos.y>dmap.y0+dmap.top){pos.y=dmap.y0+dmap.top;if(vel.y>0)vel.y=0}if(pos.y<dmap.y0-8)duelSpawn()}
  pos.y+=vel.y*dt;
  for(const s of solids)if(overlap(s)){if(pos.y+PH/2>s.y){pos.y=s.y+s.h/2+.001;if(vel.y<0)vel.y=0;grounded=true;ground=s}else{pos.y=s.y-s.h/2-PH-.001;if(vel.y>0)vel.y=0}}
  const tn=tunAt(pos.x,pos.z,0);if(tn&&H(pos.x,pos.z)>tn.floor+4.6&&pos.y+PH>tn.floor+3.95&&pos.y<tn.floor+3.6){pos.y=tn.floor+3.95-PH;if(vel.y>0)vel.y=0}
@@ -1407,7 +1433,7 @@ function enterLobby(){$('start').classList.add('hidden');document.body.classList
  dressing=false;dragRot=null;roomG.visible=false;models[inv[cur]].visible=true;inLobby=true;placeInLobby(false);
  if(netWant&&!online)netConnect();
  running=true;won=false;startTime=performance.now();keys.Enter=false;renderWx();try{window.focus()}catch(_){}
- toast('Lobby: Spring vom Rand für Battle Royale oder schiess aufs Schild TEAM 4v4')}
+ toast('Lobby: Spring vom Rand für Battle Royale oder schiess auf ein Teamschild (2v2 bis 5v5)')}
 function leaveDress(){const n=$('dName').value.replace(/[<>&"'`]/g,'').replace(/\s+/g,' ').trim().slice(0,16);
  if(!n){toast('Bitte gib einen Namen ein');$('dName').focus();return}
  if(n!==pname){pname=n;try{localStorage.setItem('wp-name',n)}catch(_){}$('pname').value=n;if(online)netSend({t:'rename',name:n})}
@@ -1549,7 +1575,7 @@ function netConnect(){const u=netUrl();setOnlineUI();
  let ws;try{ws=new WebSocket(u)}catch(e){setNet('Adresse falsch');return}net=ws;setNet(netTries?'verbinde neu…':'verbinde…');
  ws.onopen=()=>{netTries=0;ws.send(JSON.stringify({t:'hello',name:pname,look,cid:getCid()}))};
  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}try{onNet(m)}catch(err){console.warn(err)}};
- ws.onclose=()=>{if(net!==ws)return;if(inDuel)exitDuel({msg:'Verbindung getrennt'});if(inTeam)finishTeam({players:[]});inTL=false;tmVoteOn=false;$('voteOv').classList.add('hidden');$('teamHud').classList.add('hidden');net=null;myId=0;for(const r of remotes.values())dropRemote(r);remotes.clear();clearDrop();setItems([]);netTries++;
+ ws.onclose=()=>{if(net!==ws)return;if(inDuel)exitDuel({msg:'Verbindung getrennt'});if(inTeam)finishTeam({players:[]});invOn=false;$('duelInv').classList.add('hidden');inTL=false;tmVoteOn=false;$('voteOv').classList.add('hidden');$('teamHud').classList.add('hidden');net=null;myId=0;for(const r of remotes.values())dropRemote(r);remotes.clear();clearDrop();setItems([]);netTries++;
   setNet('getrennt · neuer Versuch…');setTimeout(()=>{if(online&&!net)netConnect()},Math.min(10000,1500*netTries))}}
 function feed(html,me,chat){const el=document.createElement('div');el.innerHTML=html;el.className=(me?'me ':'')+(chat?'chat':'');const f=$('feed');f.prepend(el);while(f.children.length>6)f.lastChild.remove();
  setTimeout(()=>{el.style.opacity='0';setTimeout(()=>el.remove(),600)},chat?9000:5000)}
@@ -1586,7 +1612,8 @@ function onNet(m){switch(m.t){
  case 'drop':startDrop(m,false);break
  case 'dropgone':finishDrop(m);break
  case 'rename':{const r=remotes.get(m.id);if(r){r.name=String(m.name||'?');drawTag(r)}break}
- case 'tqn':tlN=m.n|0;tlNeed=m.need|8;tlCount();break
+ case 'duelinv':showDuelInv(m);break
+ case 'tqn':tlN=m.n|0;tlNeed=m.need||8;tlSize=m.size||tlSize;tlCount();break
  case 'tmatch':tmMatch(m);break
  case 'tvotes':renderVote(m.v);break
  case 'tstart':enterTeam(m);break
@@ -1748,12 +1775,12 @@ const TM_NAMES=['Natur','Containerschiff','Stadt'],TM_ICO=['🌲','🚢','🏙�
 let lobbyHintT=0;
 function lobbyFire(W){if(W.kind==='melee'){if(performance.now()-lobbyHintT>3000){lobbyHintT=performance.now();toast('Wähl eine Schusswaffe, um auf die Schilder zu schiessen')}return}if(reloadT>0)return;cooldown=W.cd;kick=1;flashT=.05;hipT=.8;camShake=.35;
  camera.updateMatrixWorld();ray.set(camera.position,camDir());ray.near=0;ray.far=120;const h=ray.intersectObjects(lobbyTargets,false)[0];
- if(h){spark(h.point,0x37e2ff,12,4);if(h.object===signTeam)enterTeamLobby()}}
-function tlCount(){const t='Team-Warteraum · <b>'+tlN+' / '+tlNeed+'</b> Spieler · Parcours zum Zeitvertreib · U = Lobby';$('teamHud').innerHTML=t;if(tlBoardDraw)tlBoardDraw(tlN,tlNeed)}
+ if(h){spark(h.point,0x37e2ff,12,4);if(h.object.userData.size)enterTeamLobby(h.object.userData.size);else if(h.object.userData.duel)openDuelMenu()}}
+function tlCount(){const t='Warteraum '+tlSize+'v'+tlSize+' · <b>'+tlN+' / '+tlNeed+'</b> Spieler · Parcours zum Zeitvertreib · U = Lobby';$('teamHud').innerHTML=t;if(tlBoardDraw)tlBoardDraw(tlN,tlNeed,tlSize)}
 let tlCpI=0;
 function placeInTL(i){const c=tlCP[i];pos.set(c.x,c.y+.02,c.z);vel.set(0,0,0);camY=pos.y;if(i===0){yaw=-PI2;facing=yaw;pitch=-.1}grounded=true;swimming=false;fireHeld=aimHeld=false}
-function enterTeamLobby(){if(!online){toast('Der Team-Modus geht nur online');return}if(dead||inTL)return;
- inTL=true;inLobby=true;tlCpI=0;placeInTL(0);netSend({t:'tq',on:true});$('teamHud').classList.remove('hidden');tlCount();toast('Team-Warteraum · bei '+tlNeed+' Spielern geht es los')}
+function enterTeamLobby(size){if(!online){toast('Der Team-Modus geht nur online');return}if(dead||inTL)return;
+ inTL=true;inLobby=true;tlCpI=0;placeInTL(0);tlSize=size||4;tlNeed=tlSize*2;tlN=0;netSend({t:'tq',on:true,size:tlSize});$('teamHud').classList.remove('hidden');tlCount();toast('Warteraum '+tlSize+'v'+tlSize+' · bei '+tlNeed+' Spielern geht es los')}
 function updateTL(){if(!inTL||!inLobby||dressing)return;
  if(pos.y<TLY-14){placeInTL(tlCpI);toast('Zurück zum Checkpoint')}
  const c=tlCP[tlCpI+1];if(c&&Math.abs(pos.x-c.x)<2.4&&Math.abs(pos.z-c.z)<2.4&&Math.abs(pos.y-c.y)<1.3){tlCpI++;toast(tlCpI===tlCP.length-1?'Geschafft! 🎉 Du bist ganz oben':'Checkpoint '+tlCpI+'!')}}
@@ -1782,7 +1809,7 @@ function ensureTeamMap(i){if(tmaps[i])return tmaps[i];
    const cm=R()<.5?leaf:leaf2;mesh(new T.ConeGeometry(2.7,6,7),cm,scene,X0+x,Y0+7,Z0+z);mesh(new T.ConeGeometry(2,4.4,7),cm,scene,X0+x,Y0+10,Z0+z)}
   for(let k=0;k<14;k++){const x=rr(-44,44),z=rr(-40,40),w=rr(2,4),h=rr(1.6,3);if(Math.abs(z)>35&&Math.abs(x)<15)continue;obs.push([x,z]);bx(w,h,rr(2,4),x,h/2,z,rock)}
   for(let k=0;k<400&&mp.chests.length<18;k++){const x=rr(-42,42),z=rr(-38,38);if(obs.some(o=>Math.hypot(o[0]-x,o[1]-z)<3.2)||mp.chests.some(c=>Math.hypot(c.x-X0-x,c.z-Z0-z)<9))continue;tc(x,z,R()*6.28)}
-  sp(0,-42,0,42,[-9,-3,3,9]);mp.hx=48;mp.hz=48;mp.top=30}
+  sp(0,-42,0,42,[-12,-6,0,6,12]);mp.hx=48;mp.hz=48;mp.top=30}
  else if(i===1){ // ---- Containerschiff ----
   const sea=new T.Mesh(new T.PlaneGeometry(900,900),M(0x1c5c8f,{roughness:.4,metalness:.1}));sea.rotation.x=-PI2;sea.position.set(X0,Y0-5,Z0);scene.add(sea);
   const hull=MF(0x3a3f4a),deck=MF(0x8a8f96),rail=MF(0xb8bcc4),white=MF(0xe8e8e8),cols=[0xc0392b,0x2e86c1,0xd4ac0d,0x27ae60,0xe67e22,0x7d3c98,0x95a5a6].map(c=>MF(c)),crate=MF(0x9c7a4d);
@@ -1792,7 +1819,7 @@ function ensureTeamMap(i){if(tmaps[i])return tmaps[i];
   const cover=[];for(let k=0;k<8;k++){const x=rr(-46,22),z=rr(-3.5,3.5);cover.push([x,z]);if(k%2)bx(12,2.6,2.4,x,1.3,z,cols[Math.floor(R()*cols.length)]);else bx(2,1.4,2,x,.7,z,crate)}
   bx(10,10,12,36,5,0,white);bx(12,3,14,36,11.5,0,MF(0xdfe3e8));mesh(B(.2,1.2,10),MF(0x223344),scene,X0+30.9,Y0+13,Z0);bx(4,6,4,40,15,0,MF(0xc0392b));
   for(let k=0;k<14;k++){const x=-50+k*7.2,z=(k%2?1:-1)*(k%3?12.1:3.4);if(Math.abs(x-36)<8||cover.some(c=>Math.abs(c[0]-x)<7.5&&Math.abs(c[1]-z)<3.6))continue;tc(x,z,k%2?0:PI)}
-  sp(-54,0,52,0,[-6,-2,2,6]);mp.yaw=[-PI2,PI2];mp.hx=58.5;mp.hz=12.5;mp.top=25}
+  sp(-54,0,52,0,[-8,-4,0,4,8]);mp.yaw=[-PI2,PI2];mp.hx=58.5;mp.hz=12.5;mp.top=25}
  else { // ---- Stadt ----
   const asph=MF(0x3a3d44),wallC=[0x8c7a6b,0x6f7c8a,0x9a8f7f,0x7b6c6c,0x5f6b73].map(c=>MF(c)),roofM=MF(0x4a4a4f),glass=MF(0x1d2c3d),crate=MF(0x9c7a4d),carC=[0xc0392b,0x2e86c1,0xd4ac0d,0xecf0f1,0x27ae60].map(c=>MF(c));
   bx(104,2,104,0,-1,0,asph);
@@ -1809,7 +1836,7 @@ function ensureTeamMap(i){if(tmaps[i])return tmaps[i];
   for(const [cx,cz] of lowRoofs)bx(2.2,1.5,2.2,cx+11.4,.75,cz+rr(-6,6),crate);
   for(const [cx,cz,h] of lowRoofs.slice(0,3))tc(cx+3,cz+3,R()*6.28,h+.4);
   for(let k=0;k<500&&mp.chests.length<18;k++){const a=R()<.5,lane=(R()<.5?-17:17)+rr(-3.5,3.5),t=rr(-46,46),x=a?lane:t,z=a?t:lane;if(Math.abs(x)<5&&Math.abs(z)<5)continue;if(spots.some(o=>Math.hypot(o[0]-x,o[1]-z)<3.8)||mp.chests.some(c=>Math.hypot(c.x-X0-x,c.z-Z0-z)<8))continue;tc(x,z,R()*6.28)}
-  sp(0,-47,0,47,[-9,-3,3,9]);mp.hx=50;mp.hz=50;mp.top=45}
+  sp(0,-47,0,47,[-12,-6,0,6,12]);mp.hx=50;mp.hz=50;mp.top=45}
  return mp}
 const LOOT_T=[['pistol',.2],['shotgun',.15],['ar',.12],['rifle',.12],['xbow',.08],['sword',.1],['axe',.08],['scope',.07]];
 function rollLoot(seed,i){const r=mul32((seed|0)+i*7919)();let a=0;for(const [k,p] of LOOT_T){a+=p;if(r<a)return k}return null}
@@ -1845,6 +1872,60 @@ function exitTeam(m){$('voteOv').classList.add('hidden');tmVoteOn=false;
  el.textContent=w<0?'REMIS':(w===m.side?'SIEG!':'NIEDERLAGE');el.style.fontSize='clamp(46px,12vw,110px)';el.classList.remove('hidden');
  feed('<b>🏁</b> '+(w<0?'Unentschieden':'Team '+(w?'BLAU':'ROT')+' gewinnt')+(m.why==='time'?' (Zeit abgelaufen)':''),false,true);
  setTimeout(()=>finishTeam(m),4500)}
+
+// ================= Duell: Menü, Annahme und Karten =================
+const DUEL_NAMES=['Arena','Piratenschiff','Gebäude'],DUEL_ICO=['🏟️','🏴‍☠️','🏢'],DUEL_DESC=['Betonhalle mit Rampe und Deckung','Zwei Decks, Masten, Kanonen und Fässer','Halle mit Galerien, Treppen und Säulen'];
+let dmSel=0,invOn=false,invT=0;
+function openDuelMenu(){if(!online){toast('Duelle gehen nur online');return}if(inDuel||inTeam||dead)return;if($('duelMenu').classList.contains('hidden'))togglePanel('duelMenu')}
+function renderDuelMenu(){let last='';try{last=localStorage.getItem('wp-duelname')||''}catch(_){}
+ $('dmName').value=last;
+ const names=[...remotes.values()].filter(r=>r.has&&r.name).map(r=>r.name);
+ $('dmChips').innerHTML=names.length?names.slice(0,12).map(n=>'<button type="button" data-n="'+esc(n)+'">'+esc(n)+'</button>').join(''):'<small style="opacity:.6">Gerade ist niemand sonst online.</small>';
+ renderDmMaps()}
+function renderDmMaps(){$('dmMaps').innerHTML=DUEL_NAMES.map((n,i)=>'<button type="button" data-m="'+i+'" class="'+(dmSel===i?'sel':'')+'"><span class="i">'+DUEL_ICO[i]+'</span><div>'+n+'<small>'+DUEL_DESC[i]+'</small></div></button>').join('')}
+$('dmChips').addEventListener('click',e=>{const b=e.target.closest('button[data-n]');if(b)$('dmName').value=b.dataset.n});
+$('dmMaps').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(b){dmSel=+b.dataset.m;renderDmMaps()}});
+function duelSend(){const n=$('dmName').value.replace(/[<>&"'`]/g,'').trim().slice(0,24);if(!n){toast('Bitte gib einen Namen ein');$('dmName').focus();return}
+ try{localStorage.setItem('wp-duelname',n)}catch(_){}
+ netSend({t:'duelreq',name:n,map:dmSel});closePanels();toast('Anfrage an '+n+' · '+DUEL_NAMES[dmSel])}
+$('dmGo').addEventListener('click',duelSend);$('dmX').addEventListener('click',closePanels);
+function showDuelInv(m){if(inDuel||inTeam)return;invOn=true;invT=performance.now()+(m.ttl||60)*1000;
+ $('duelInvT').innerHTML='⚔ <b>'+esc(m.from)+'</b> fordert dich zum Duell heraus<br><small>Karte: '+DUEL_ICO[m.map|0]+' '+DUEL_NAMES[m.map|0]+'</small>';$('duelInv').classList.remove('hidden');
+ try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(_){}}
+function duelAnswer(yes){if(!invOn)return;invOn=false;$('duelInv').classList.add('hidden');netSend({t:'duelans',yes:!!yes})}
+$('diYes').addEventListener('click',()=>duelAnswer(true));$('diNo').addEventListener('click',()=>duelAnswer(false));
+function ensureDuelMap(i){if(dmaps[i])return dmaps[i];const X0=ADX,Y0=ADY;
+ const bx=(Z0)=>(w,h,d,x,y,z,m)=>hb(w,h,d,m,X0+x,Y0+y,Z0+z,true),dc=(Z0)=>(g,m,x,y,z)=>mesh(g,m,scene,X0+x,Y0+y,Z0+z);
+ if(i===1){ // ---- Piratenschiff ----
+  const Z0=160,bb=bx(Z0),dd=dc(Z0),mp={name:'Piratenschiff',x0:X0,y0:Y0,z0:Z0,hx:8.2,hz:27.4,top:20,light:.75,spawns:[[X0,Y0+2.25,Z0-22,PI],[X0,Y0+2.25,Z0+22,0]]};dmaps[1]=mp;
+  const wood=MF(0x7a5230),dark=MF(0x4a3220),plank=MF(0x9a7243),iron=MF(0x3a3d44),black=MF(0x15151a),lamp=new T.MeshBasicMaterial({color:0xffd27a}),
+   cloth=new T.MeshStandardMaterial({color:0xefe6d0,side:T.DoubleSide,roughness:.9}),white=new T.MeshBasicMaterial({color:0xffffff,side:T.DoubleSide});
+  const sea=new T.Mesh(new T.PlaneGeometry(700,700),M(0x1c5c8f,{roughness:.4,metalness:.1}));sea.rotation.x=-PI2;sea.position.set(X0,Y0-5.5,Z0);scene.add(sea);
+  bb(17,3,54,0,-1.5,0,dark);dd(B(16.4,.06,53),plank,0,.03,0);
+  for(const sx of [-1,1])bb(.6,1.2,54,sx*8.2,.6,0,wood);for(const sz of [-1,1])bb(17,1.2,.6,0,.6,sz*26.7,wood);
+  for(const sz of [-1,1]){ // Vor- und Achterdeck (gleich hoch) mit Treppe zur Mitte
+   bb(16,2.2,10,0,1.1,sz*22,wood);
+   for(let k=1;k<=5;k++)bb(5,.42*k,.9,0,.21*k,sz*(17-(5-k)*.9-.45),plank);
+   bb(1.6,1.4,1.6,-3.2,2.2+.7,sz*23,wood);bb(1.6,1.4,1.6,3.2,2.2+.7,sz*21,wood)}
+  for(const z of [-6,7]){bb(1.1,16,1.1,0,8,z,wood);dd(B(11,.45,.45),wood,0,12.2,z);dd(B(8,.4,.4),wood,0,7.6,z);dd(new T.PlaneGeometry(10,6.4),cloth,0,9,z+.2);dd(new T.PlaneGeometry(7,3.6),cloth,0,13.6,z+.2)}
+  dd(new T.PlaneGeometry(2.4,1.5),black,1.3,15.6,-6);dd(new T.CircleGeometry(.36,16),white,1.3,15.7,-5.97);
+  for(const sx of [-1,1])for(const z of [-12,-4,4,12]){bb(1.1,.9,1.7,sx*7.3,.45,z,dark);const c=dd(C(.26,.33,2,10),iron,sx*7.7,1.05,z);c.rotation.z=PI2}
+  for(const [x,z,k] of [[-4.2,-9,0],[4.4,9,0],[-4,1,1],[4.2,-2,1],[-1.5,-12,1],[1.5,12,1],[0,0,2]])k===2?bb(3,.3,3,x,.15,z,dark):bb(k?1.6:1.2,k?1.4:1.3,k?1.6:1.2,x,k?.7:.65,z,k?wood:dark);
+  for(const sx of [-1,1])for(const sz of [-1,1]){bb(.2,3,.2,sx*8,1.5,sz*16.4,dark);dd(S(.3,10,8),lamp,sx*8,3.1,sz*16.4)}
+  dd(C(.22,.34,9,8),wood,0,2.8,-30).rotation.x=PI2*.78}
+ else { // ---- Gebäude ----
+  const Z0=320,bb=bx(Z0),dd=dc(Z0),mp={name:'Gebäude',x0:X0,y0:Y0,z0:Z0,hx:27.4,hz:19.4,top:11,light:1.1,spawns:[[X0-19,Y0+.05,Z0,-PI/2],[X0+19,Y0+.05,Z0,PI/2]]};dmaps[2]=mp;
+  const fl=MF(0x6b5a48),wall=MF(0xa39a8a),ceil=MF(0x8c8678),pil=MF(0x7d776b),floor2=MF(0x5d4e3d),rail=MF(0x3b4252),wd=MF(0x8a6238),crate=MF(0x9c7a4d),stair=MF(0xb59a6a),light=new T.MeshBasicMaterial({color:0xfff6dc}),band=MF(0x3b6ea5);
+  bb(56,2,40,0,-1,0,fl);bb(2,12.5,40,-27,6.25,0,wall);bb(2,12.5,40,27,6.25,0,wall);bb(54,12.5,2,0,6.25,-19,wall);bb(54,12.5,2,0,6.25,19,wall);bb(56,1,40,0,13,0,ceil);
+  for(const x of [-9,9])for(const z of [-5,5])bb(2,12.5,2,x,6.25,z,pil);
+  for(const sz of [-1,1]){bb(52,.8,9,0,5.6,sz*13.5,floor2);bb(47,1,.3,-sz*2.5,6.5,sz*9.15,rail)}
+  for(let k=1;k<=15;k++){const t=Math.min(6,.4*k);bb(2.4,t,.9,24.2,t/2,4-k*.9+.45,stair);bb(2.4,t,.9,-24.2,t/2,-4+k*.9-.45,stair)}
+  bb(2,2.4,10,0,1.2,0,wall);
+  for(const [x,z,w,h,d] of [[-12,-4,4,1,2],[12,4,4,1,2],[-6,6,1.8,1.6,1.8],[6,-6,1.8,1.6,1.8],[-16,8,1.8,1.6,1.8],[16,-8,1.8,1.6,1.8]])bb(w,h,d,x,h/2,z,h>1.2?crate:wd);
+  for(const [x,z] of [[-12,-13.5],[12,13.5]])bb(3,1,1.5,x,6.5,z,wd);
+  for(const x of [-18,0,18])for(const z of [-4,4])dd(B(4,.2,1.2),light,x,12.3,z);
+  for(const sz of [-1,1]){dd(B(52,.5,.1),band,0,3.2,sz*17.95);dd(B(.1,.5,36),band,sz*25.95,3.2,0)}}
+ return dmaps[i]}
 
 function loop(now){
  requestAnimationFrame(loop);const rdt=Math.min(.05,(now-last)/1000);last=now;const dt=paused?0:rdt;time+=dt;
@@ -1885,7 +1966,7 @@ function loop(now){
  else{const gy=Math.max(H(camera.position.x,camera.position.z)+.35,WATER+.3);if(camera.position.y<gy)camera.position.y=gy}
  camera.lookAt(tgt.addScaledVector(d,10));if(camShake>.01){camera.rotation.x+=rnd(-1,1)*.004*camShake;camera.rotation.y+=rnd(-1,1)*.004*camShake}}
  const scopeOn=aimW>.6&&!!hasScope(inv[cur])&&W.kind!=='melee'&&!dressing;if(scopeOn!==hudCache.sc){hudCache.sc=scopeOn;$('scope').classList.toggle('on',scopeOn)}
- const lbOn=running&&(!inLobby||inTL)&&!inDuel&&!dressing&&!dead;if(lbOn!==hudCache.lbo){hudCache.lbo=lbOn;$('lobbyBtn').classList.toggle('hidden',!lbOn)}updateLobby();updateTL();updateVote();
+ const lbOn=running&&(!inLobby||inTL)&&!inDuel&&!dressing&&!dead;if(lbOn!==hudCache.lbo){hudCache.lbo=lbOn;$('lobbyBtn').classList.toggle('hidden',!lbOn)}updateLobby();updateTL();updateVote();if(invOn&&performance.now()>invT){invOn=false;$('duelInv').classList.add('hidden')}
  const auOn=autoW===inv[cur]&&!inDuel;if(auOn!==hudCache.au){hudCache.au=auOn;$('scope').classList.toggle('auto',auOn)}
  cross.classList.toggle('on',aimW>.55&&!scopeOn);$('scope').classList.toggle('hit',cross.classList.contains('hit'));
  if(reloadT>0){reloadT-=dt;if(reloadId!==inv[cur]||dead)reloadT=0;else if(reloadT<=0){ammo[reloadId]=MAG[reloadId];reloadT=0}

@@ -197,16 +197,16 @@ function findPlayer(name, except) {
 }
 const worldList = me => [...players.values()].filter(q => q.ready && q !== me && !q.duel && !q.tm).map(q => ({ id: q.id, name: q.name, look: q.look, hp: q.hp, dead: q.dead, s: q.state }));
 
-function startDuel(a, b) {
-  const d = { id: nextDuel++, a: a.id, b: b.id, live: false, score: { [a.id]: 0, [b.id]: 0 }, timer: null };
+function startDuel(a, b, map) {
+  const d = { map: map | 0, id: nextDuel++, a: a.id, b: b.id, live: false, score: { [a.id]: 0, [b.id]: 0 }, timer: null };
   duels.set(d.id, d);
   for (const q of [a, b]) { q.imun = false; q.fly = false; q.duel = d; q.hp = MAX_HP; q.dead = false; q.state = null; invites.delete(q.id) }
   for (const [id, inv] of [...invites]) if (inv.from === a.id || inv.from === b.id) invites.delete(id);
   // Die Welt sieht die beiden nicht mehr
   for (const w of players.values()) if (w.ready && !w.duel) { w.conn.send({ t: 'hide', id: a.id }); w.conn.send({ t: 'hide', id: b.id }) }
-  [[a, b, 0], [b, a, 1]].forEach(([me, opp, side]) => me.conn.send({ t: 'duelstart', side, cd: DUEL_CD / 1000, opp: { id: opp.id, name: opp.name, look: opp.look } }));
+  [[a, b, 0], [b, a, 1]].forEach(([me, opp, side]) => me.conn.send({ t: 'duelstart', side, cd: DUEL_CD / 1000, map: d.map, opp: { id: opp.id, name: opp.name, look: opp.look } }));
   d.timer = setTimeout(() => { if (!duels.has(d.id)) return; d.live = true; a.spawnAt = b.spawnAt = 0; sendRoom({ t: 'duelgo' }, a, true) }, DUEL_CD + 300);
-  console.log('Duell: ' + a.name + ' gegen ' + b.name);
+  console.log('Duell: ' + a.name + ' gegen ' + b.name + ' (Karte ' + d.map + ')');
 }
 function endDuel(d, by, why) {
   if (!duels.delete(d.id)) return;
@@ -226,7 +226,8 @@ function endDuel(d, by, why) {
 // ---------- Team-Modus (4 gegen 4) ----------
 // Warteraum (tq) -> bei genug Spielern zwei Teams -> Abstimmung über die Karte -> Countdown -> Match. Ein Match ist ein eigener Raum 'm<id>'.
 // Zum Testen: TEAM_SIZE=1 (2 Spieler reichen)
-const TEAM_N = Math.max(1, +process.env.TEAM_SIZE || 4);
+// Teamgrößen 2v2 bis 5v5 (jede Größe hat ihren eigenen Warteraum). Zum Testen: TEAM_SIZE=1 -> pro Team reicht 1 Spieler
+const TEAM_ENV = Math.max(0, +process.env.TEAM_SIZE || 0), teamReal = n => TEAM_ENV ? Math.min(n, TEAM_ENV) : n;
 const TM_VOTE = 15000, TM_CD = 5000, TM_MAX = 8 * 60 * 1000;
 const tq = new Set(), matches = new Map(); let nextMatch = 1;
 const tmSend = (m, obj, except) => { const s = JSON.stringify(obj); for (const id of m.ps) { const q = players.get(id); if (q && q.ready && q.tm && q.tm.m === m && q !== except) q.conn.send(s) } };
@@ -234,19 +235,22 @@ const tmCounts = m => { const c = [0, 0]; for (const id of m.ps) { const q = pla
 const showToWorld = (qs) => { for (const q of qs) for (const w of players.values()) if (w.ready && !w.duel && !w.tm && w !== q && !qs.includes(w)) w.conn.send({ t: 'show', id: q.id, name: q.name, look: q.look, hp: MAX_HP, dead: false }) };
 function tqUpdate() {
   for (const id of [...tq]) if (!players.get(id)) tq.delete(id);
-  for (const id of tq) players.get(id).conn.send({ t: 'tqn', n: tq.size, need: TEAM_N * 2 });
-  if (tq.size >= TEAM_N * 2) startMatch([...tq].slice(0, TEAM_N * 2).map(id => players.get(id)));
+  for (const n of [2, 3, 4, 5]) {
+    const grp = [...tq].map(id => players.get(id)).filter(q => q && q.tqn === n), need = teamReal(n) * 2;
+    for (const q of grp) q.conn.send({ t: 'tqn', n: grp.length, need, size: n });
+    if (grp.length >= need) startMatch(grp.slice(0, need), teamReal(n));
+  }
 }
-function startMatch(list) {
+function startMatch(list, N) {
   const ps = list.slice().sort(() => Math.random() - .5);
-  const m = { id: nextMatch++, ps: ps.map(q => q.id), live: false, over: false, votes: {}, map: -1, seed: Math.floor(Math.random() * 1e9), timers: [] };
+  const m = { n: N, id: nextMatch++, ps: ps.map(q => q.id), live: false, over: false, votes: {}, map: -1, seed: Math.floor(Math.random() * 1e9), timers: [] };
   matches.set(m.id, m);
-  ps.forEach((q, i) => { tq.delete(q.id); releaseItems(q, null); q.imun = false; q.fly = false; q.tm = { m, side: i < TEAM_N ? 0 : 1, idx: i % TEAM_N }; q.hp = MAX_HP; q.dead = false; q.state = null; invites.delete(q.id) });
+  ps.forEach((q, i) => { tq.delete(q.id); releaseItems(q, null); q.imun = false; q.fly = false; q.tm = { m, side: i < N ? 0 : 1, idx: i % N }; q.hp = MAX_HP; q.dead = false; q.state = null; invites.delete(q.id) });
   for (const w of players.values()) if (w.ready && !w.duel && !w.tm) for (const q of ps) w.conn.send({ t: 'hide', id: q.id });
   const info = ps.map(q => ({ id: q.id, name: q.name, look: q.look, side: q.tm.side }));
-  for (const q of ps) q.conn.send({ t: 'tmatch', side: q.tm.side, idx: q.tm.idx, ps: info, left: TM_VOTE / 1000 });
+  for (const q of ps) q.conn.send({ t: 'tmatch', side: q.tm.side, idx: q.tm.idx, ps: info, left: TM_VOTE / 1000, size: N });
   m.timers.push(setTimeout(() => tmStart(m), TM_VOTE));
-  console.log('Team-Match #' + m.id + ': ' + ps.map(q => q.name + (q.tm.side ? ' (blau)' : ' (rot)')).join(', '));
+  console.log('Team-Match #' + m.id + ' (' + N + 'v' + N + '): ' + ps.map(q => q.name + (q.tm.side ? ' (blau)' : ' (rot)')).join(', '));
   tqUpdate();
 }
 function tmStart(m) {
@@ -288,22 +292,26 @@ function matchLeave(p, why) {
   if (m.map < 0) return tmCancel(m);
   tmCheck(m);
 }
+const DUEL_MAPS = 3;
+function duelInvite(p, arg, map, now) {
+  map = (map >= 0 && map < DUEL_MAPS) ? map | 0 : 0;
+  if (p.tm || tq.has(p.id)) return sys(p, 'Im Team-Modus gibt es keine Duelle.');
+  if (p.duel) return sys(p, 'Du bist schon im Duell. Mit /leave verlässt du es.');
+  if (!norm(arg)) return sys(p, 'Bitte gib den Namen des Herausgeforderten ein.');
+  const v = findPlayer(arg, null);
+  if (!v) return sys(p, 'Spieler „' + String(arg).slice(0, 16) + '“ ist nicht online.');
+  if (v === p) return sys(p, 'Du kannst dich nicht selbst herausfordern.');
+  if (v.tm || tq.has(v.id)) return sys(p, v.name + ' ist gerade im Team-Modus.');
+  if (v.duel) return sys(p, v.name + ' ist gerade in einem Duell.');
+  invites.set(v.id, { from: p.id, at: now, map });
+  v.conn.send({ t: 'duelinv', from: p.name, map, ttl: INVITE_MS / 1000 });
+  sys(v, p.name + ' fordert dich zum Duell heraus! Schreibe /duelaccept zum Annehmen (oder /duelno).', 'Duell-Anfrage von ' + p.name);
+  return sys(p, 'Anfrage an ' + v.name + ' geschickt. Sie gilt 60 Sekunden.');
+}
 function command(p, x, now) {
   const sp = x.indexOf(' '), cmd = (sp < 0 ? x : x.slice(0, sp)).toLowerCase(), arg = sp < 0 ? '' : x.slice(sp + 1).trim();
   switch (cmd) {
-    case '/duel': {
-      if (p.tm || tq.has(p.id)) return sys(p, 'Im Team-Modus gibt es keine Duelle.');
-      if (p.duel) return sys(p, 'Du bist schon im Duell. Mit /leave verlässt du es.');
-      if (!norm(arg)) return sys(p, 'Benutzung: /duel Name');
-      const v = findPlayer(arg, null);
-      if (!v) return sys(p, 'Spieler „' + arg.slice(0, 16) + '“ ist nicht online.');
-      if (v === p) return sys(p, 'Du kannst dich nicht selbst herausfordern.');
-      if (v.tm || tq.has(v.id)) return sys(p, v.name + ' ist gerade im Team-Modus.');
-      if (v.duel) return sys(p, v.name + ' ist gerade in einem Duell.');
-      invites.set(v.id, { from: p.id, at: now });
-      sys(v, p.name + ' fordert dich zum Duell heraus! Schreibe /duelaccept zum Annehmen (oder /duelno).', 'Duell-Anfrage von ' + p.name + ' · /duelaccept');
-      return sys(p, 'Anfrage an ' + v.name + ' geschickt. Sie gilt 60 Sekunden.');
-    }
+    case '/duel': return duelInvite(p, arg, 0, now);
     case '/duelaccept': {
       const inv = invites.get(p.id);
       if (p.duel) return sys(p, 'Du bist schon im Duell.');
@@ -312,7 +320,7 @@ function command(p, x, now) {
       const c = players.get(inv.from);
       if (!c || !c.ready || c.duel || c.tm || p.tm) return sys(p, 'Der Herausforderer ist nicht mehr verfügbar.');
       tq.delete(c.id); tq.delete(p.id); tqUpdate();
-      return startDuel(c, p);
+      return startDuel(c, p, inv.map | 0);
     }
     case '/duelno': {
       const inv = invites.get(p.id); if (!inv) return sys(p, 'Du hast keine offene Duell-Anfrage.');
@@ -469,9 +477,16 @@ function handle(p, m) {
       removeDrop('taken', p, item);
       break;
     }
+    case 'duelreq': // Duell-Menü: Name + Karte
+      if (!p.ready) return;
+      if (now - (p.last.duelreq || 0) < 1500) return; p.last.duelreq = now;
+      duelInvite(p, String(m.name || '').slice(0, 24), +m.map, now); break;
+    case 'duelans': // Annehmen / Ablehnen per Knopf
+      if (!p.ready) return;
+      command(p, m.yes ? '/duelaccept' : '/duelno', now); break;
     case 'tq': // Warteraum für den Team-Modus betreten/verlassen
       if (!p.ready || p.duel || p.tm) return;
-      if (m.on) { if (p.dead) return; tq.add(p.id) } else tq.delete(p.id);
+      if (m.on) { if (p.dead) return; p.tqn = [2, 3, 4, 5].includes(m.size) ? m.size : 4; tq.add(p.id) } else tq.delete(p.id);
       tqUpdate(); break;
     case 'tvote':
       if (!p.tm || p.tm.m.map >= 0 || !(m.map >= 0 && m.map <= 2)) return;
