@@ -34,7 +34,75 @@ const MEAT = { deer: 30, fox: 20, rabbit: 10 }; // Leben pro Stück Fleisch
 // ---------- Gemeinsame Uhrzeit (für alle gleich: Tag, Nacht und Wetter) ----------
 // 2 echte Sekunden = 1 Spielminute, Start um 16:00. Nach 20 Spieltagen beginnt der Zähler von vorne.
 const T0 = Date.now();
-const gameMin = () => 16 * 60 + ((Date.now() - T0) / 1000 * .5) % (1440 * 20);
+let brk = 0, brkTotal = 0; // brk = Startzeit der Pause (0 = läuft)
+const gameMin = () => 16 * 60 + (((brk || Date.now()) - T0 - brkTotal) / 1000 * .5) % (1440 * 20);
+
+// ---------- Pause (/break) und Combat ----------
+const COMBAT_MS = 20000;
+const timers = new Set(); // Spiel-Timer, die während der Pause stehen bleiben
+function later(fn, ms) {
+  const h = { left: ms };
+  h.run = () => { h.t0 = Date.now(); h.id = setTimeout(() => { timers.delete(h); fn() }, h.left) };
+  timers.add(h); if (!brk) h.run();
+  return h;
+}
+const cancel = h => { if (h) { clearTimeout(h.id); timers.delete(h) } };
+function setBreak(on) {
+  if (!!brk === on) return;
+  const now = Date.now();
+  if (on) {
+    brk = now;
+    for (const h of timers) { clearTimeout(h.id); h.left = Math.max(0, h.left - (now - h.t0)) }
+  } else {
+    const d = now - brk; brk = 0; brkTotal += d;
+    for (const h of timers) h.run();
+    if (drop) { drop.openAt += d; drop.born += d }
+    nextDropAt += d;
+    for (const q of players.values()) { q.spawnAt += d; if (q.combatUntil) q.combatUntil += d }
+    for (const inv of invites.values()) inv.at += d;
+  }
+  broadcast({ t: 'break', on });
+}
+
+// ---------- Manhunt (/manhunt Name, /end) und fallen gelassene Gegenstände ----------
+let mh = null, nextPile = 1;
+const piles = new Map(), opened = new Set();
+const ready = () => [...players.values()].filter(q => q.ready);
+const unseen = v => { for (const w of ready()) if (w !== v) w.conn.send({ t: 'hide', id: v.id }) };
+const clearLoot = () => { opened.clear(); piles.clear(); broadcast({ t: 'lootreset' }) };
+function mhSpectate(q) { q.dead = true; q.mhRole = 'spec'; unseen(q); q.conn.send({ t: 'mhspec' }) }
+function mhLeak(on) {
+  mh.leak = on; broadcast({ t: 'leak', on });
+  mh.timer = later(() => mhLeak(!on), on ? 15000 : 105000); // alle 2 min für 15 s
+}
+function mhStart(sr) {
+  mh = { sid: sr.id, name: sr.name, live: false, leak: false };
+  if (drop) removeDrop('expired');
+  dq.clear(); tq.clear(); invites.clear();
+  for (const d of [...duels.values()]) endDuel(d, null, 'leave');
+  for (const q of ready()) if (q.tm) matchLeave(q, 'leave');
+  clearLoot();
+  const all = ready(), hunters = all.filter(q => q !== sr && !q.admin);
+  for (const q of all) {
+    releaseItems(q, null);
+    Object.assign(q, { hp: MAX_HP, dead: false, state: null, combatUntil: 0, imun: false, fly: false, mhRole: q === sr ? 'runner' : q.admin ? 'spec' : 'hunter' });
+    q.conn.send({ t: 'fly', on: false });
+    q.conn.send({ t: 'mhstart', sid: sr.id, name: sr.name, role: q.mhRole, i: hunters.indexOf(q), n: hunters.length });
+  }
+  for (const q of all) if (q.mhRole === 'spec') mhSpectate(q);
+  mh.timer = later(() => { mh.live = true; broadcast({ t: 'mhgo' }); mh.timer = later(() => mhLeak(true), 120000) }, 5000);
+}
+function mhEnd(msg) {
+  if (!mh) return;
+  cancel(mh.timer); mh = null;
+  const all = ready(), hidden = all.filter(q => q.dead);
+  for (const q of all) { Object.assign(q, { hp: MAX_HP, dead: false, mhRole: null, state: null, combatUntil: 0, spawnAt: Date.now() }); q.conn.send({ t: 'mhend', msg }) }
+  for (const q of hidden) for (const w of all) if (w !== q) w.conn.send({ t: 'show', id: q.id, name: q.name, look: q.look, hp: MAX_HP, dead: false });
+  clearLoot();
+}
+function mhCheck() {
+  if (mh && !ready().some(q => q.mhRole === 'hunter' && !q.dead)) mhEnd(mh.name + ' (Speedrunner) gewinnt!');
+}
 
 // ---------- Leaderboard ----------
 let board = {}; // key (Name klein) -> {name, kills, deaths}
@@ -141,7 +209,7 @@ const ITEMS = { aimscope: 'Autoaim-Zielfernrohr', goggles: 'Tech-Brille', vest: 
 const holder = {};                                                   // Gegenstand -> Spieler-ID, der ihn gerade hat
 const freeItems = () => Object.keys(ITEMS).filter(k => !holder[k]);
 let drop = null, nextDropId = 1, nextDropAt = Date.now() + DROP_EVERY;
-const dropInfo = () => drop && !drop.taken ? { id: drop.id, c: drop.cands, left: Math.max(0, (drop.openAt - Date.now()) / 1000), total: drop.total } : null;
+const dropInfo = () => drop && !drop.taken ? { id: drop.id, c: drop.cands, left: Math.max(0, (drop.openAt - (brk || Date.now())) / 1000), total: drop.total } : null;
 function spawnDrop(sec) {
   if (!freeItems().length) return false;                             // alle Gegenstände sind vergeben
   if (![...players.values()].some(q => q.ready)) return false;
@@ -169,6 +237,7 @@ function releaseItems(p, killer) {
   console.log(p.name + ' verliert ' + lost.join(', ') + ' (zurück in den Zufallsgenerator)');
 }
 setInterval(() => {
+  if (brk || mh) return;
   const now = Date.now();
   if (drop && now - drop.born > DROP_LIFE) removeDrop('expired');
   if (now < nextDropAt) return;
@@ -201,25 +270,25 @@ function startDuel(a, b, map) {
   dq.delete(a.id); dq.delete(b.id);
   const d = { map: (map >= 0 && map < 3) ? map | 0 : Math.floor(Math.random() * 3), id: nextDuel++, a: a.id, b: b.id, live: false, score: { [a.id]: 0, [b.id]: 0 }, timer: null };
   duels.set(d.id, d);
-  for (const q of [a, b]) { q.imun = false; q.fly = false; q.duel = d; q.hp = MAX_HP; q.dead = false; q.state = null; invites.delete(q.id) }
+  for (const q of [a, b]) { q.combatUntil = 0; q.imun = false; q.fly = false; q.duel = d; q.hp = MAX_HP; q.dead = false; q.state = null; invites.delete(q.id) }
   for (const [id, inv] of [...invites]) if (inv.from === a.id || inv.from === b.id) invites.delete(id);
   // Die Welt sieht die beiden nicht mehr
   for (const w of players.values()) if (w.ready && !w.duel) { w.conn.send({ t: 'hide', id: a.id }); w.conn.send({ t: 'hide', id: b.id }) }
   [[a, b, 0], [b, a, 1]].forEach(([me, opp, side]) => me.conn.send({ t: 'duelstart', side, cd: DUEL_CD / 1000, map: d.map, opp: { id: opp.id, name: opp.name, look: opp.look } }));
-  d.timer = setTimeout(() => { if (!duels.has(d.id)) return; d.live = true; a.spawnAt = b.spawnAt = 0; sendRoom({ t: 'duelgo' }, a, true) }, DUEL_CD + 300);
+  d.timer = later(() => { if (!duels.has(d.id)) return; d.live = true; a.spawnAt = b.spawnAt = 0; sendRoom({ t: 'duelgo' }, a, true) }, DUEL_CD + 300);
   console.log('Duell: ' + a.name + ' gegen ' + b.name + ' (Karte ' + d.map + ')');
 }
 function duelOver(d, w) { // Sieger steht fest: kurz Ergebnis zeigen, dann beide zurück
   d.over = true; d.live = false; d.winner = w.id;
   for (const id of [d.a, d.b]) { const q = players.get(id); if (q) q.conn.send({ t: 'duelover', res: q === w ? 'win' : 'lose', sc: d.score, need: DUEL_WIN }) }
-  d.endTimer = setTimeout(() => endDuel(d, null, 'done'), DUEL_END_MS);
+  d.endTimer = later(() => endDuel(d, null, 'done'), DUEL_END_MS);
   console.log('Duell beendet: ' + w.name + ' gewinnt ' + (d.score[d.a] | 0) + ':' + (d.score[d.b] | 0));
 }
 function endDuel(d, by, why) {
   if (!duels.delete(d.id)) return;
-  clearTimeout(d.timer); clearTimeout(d.endTimer);
+  cancel(d.timer); cancel(d.endTimer);
   const ps = [players.get(d.a), players.get(d.b)].filter(Boolean);
-  for (const q of ps) { q.duel = null; q.hp = MAX_HP; q.dead = false; q.spawnAt = Date.now(); q.state = null }
+  for (const q of ps) { q.combatUntil = 0; q.duel = null; q.hp = MAX_HP; q.dead = false; q.spawnAt = Date.now(); q.state = null }
   for (const q of ps) {
     if (q.leaving) continue;
     const other = ps.find(o => o !== q), my = d.score[q.id] | 0, op = other ? d.score[other.id] | 0 : 0;
@@ -241,6 +310,7 @@ const tq = new Set(), matches = new Map(); let nextMatch = 1;
 // Duell-Warteliste: sobald zwei Spieler 'Duell' gewählt haben, startet ein Duell auf einer zufälligen Karte
 const dq = new Set();
 function dqUpdate() {
+  if (mh) return;
   for (const id of [...dq]) if (!players.get(id)) dq.delete(id);
   while (dq.size >= 2) { const [a, b] = [...dq].slice(0, 2).map(id => players.get(id)); dq.delete(a.id); dq.delete(b.id); startDuel(a, b) }
   for (const id of dq) players.get(id).conn.send({ t: 'dqn', n: dq.size });
@@ -249,6 +319,7 @@ const tmSend = (m, obj, except) => { const s = JSON.stringify(obj); for (const i
 const tmCounts = m => { const c = [0, 0]; for (const id of m.ps) { const q = players.get(id); if (q && q.tm && q.tm.m === m && !q.dead) c[q.tm.side]++ } return c };
 const showToWorld = (qs) => { for (const q of qs) for (const w of players.values()) if (w.ready && !w.duel && !w.tm && w !== q && !qs.includes(w)) w.conn.send({ t: 'show', id: q.id, name: q.name, look: q.look, hp: MAX_HP, dead: false }) };
 function tqUpdate() {
+  if (mh) return;
   for (const id of [...tq]) if (!players.get(id)) tq.delete(id);
   for (const n of [2, 3, 4, 5]) {
     const grp = [...tq].map(id => players.get(id)).filter(q => q && q.tqn === n), need = teamReal(n) * 2;
@@ -260,11 +331,11 @@ function startMatch(list, N) {
   const ps = list.slice().sort(() => Math.random() - .5);
   const m = { n: N, id: nextMatch++, ps: ps.map(q => q.id), live: false, over: false, votes: {}, map: -1, seed: Math.floor(Math.random() * 1e9), timers: [] };
   matches.set(m.id, m);
-  ps.forEach((q, i) => { tq.delete(q.id); dq.delete(q.id); releaseItems(q, null); q.imun = false; q.fly = false; q.tm = { m, side: i < N ? 0 : 1, idx: i % N }; q.hp = MAX_HP; q.dead = false; q.state = null; invites.delete(q.id) });
+  ps.forEach((q, i) => { tq.delete(q.id); dq.delete(q.id); releaseItems(q, null); q.combatUntil = 0; q.imun = false; q.fly = false; q.tm = { m, side: i < N ? 0 : 1, idx: i % N }; q.hp = MAX_HP; q.dead = false; q.state = null; invites.delete(q.id) });
   for (const w of players.values()) if (w.ready && !w.duel && !w.tm) for (const q of ps) w.conn.send({ t: 'hide', id: q.id });
   const info = ps.map(q => ({ id: q.id, name: q.name, look: q.look, side: q.tm.side }));
   for (const q of ps) q.conn.send({ t: 'tmatch', side: q.tm.side, idx: q.tm.idx, ps: info, left: TM_VOTE / 1000, size: N });
-  m.timers.push(setTimeout(() => tmStart(m), TM_VOTE));
+  m.timers.push(later(() => tmStart(m), TM_VOTE));
   console.log('Team-Match #' + m.id + ' (' + N + 'v' + N + '): ' + ps.map(q => q.name + (q.tm.side ? ' (blau)' : ' (rot)')).join(', '));
   tqUpdate();
 }
@@ -274,19 +345,19 @@ function tmStart(m) {
   const mx = Math.max(...cnt), best = cnt.map((c, i) => c === mx ? i : -1).filter(i => i >= 0);
   m.map = best[Math.floor(Math.random() * best.length)];
   for (const id of m.ps) { const q = players.get(id); if (q && q.tm && q.tm.m === m) q.conn.send({ t: 'tstart', map: m.map, seed: m.seed, side: q.tm.side, idx: q.tm.idx, cd: TM_CD / 1000 }) }
-  m.timers.push(setTimeout(() => { if (m.over) return; m.live = true; for (const id of m.ps) { const q = players.get(id); if (q && q.tm && q.tm.m === m) q.spawnAt = 0 } tmSend(m, { t: 'tgo' }); tmSend(m, { t: 'tcnt', c: tmCounts(m) }) }, TM_CD + 300));
-  m.timers.push(setTimeout(() => { const c = tmCounts(m); tmEnd(m, c[0] === c[1] ? -1 : c[0] > c[1] ? 0 : 1, 'time') }, TM_MAX));
+  m.timers.push(later(() => { if (m.over) return; m.live = true; for (const id of m.ps) { const q = players.get(id); if (q && q.tm && q.tm.m === m) q.spawnAt = 0 } tmSend(m, { t: 'tgo' }); tmSend(m, { t: 'tcnt', c: tmCounts(m) }) }, TM_CD + 300));
+  m.timers.push(later(() => { const c = tmCounts(m); tmEnd(m, c[0] === c[1] ? -1 : c[0] > c[1] ? 0 : 1, 'time') }, TM_MAX));
 }
 function tmCheck(m) {
   if (m.over || m.map < 0) return;
   const c = tmCounts(m); tmSend(m, { t: 'tcnt', c });
   if (c[0] === 0 || c[1] === 0) tmEnd(m, c[0] === 0 && c[1] === 0 ? -1 : c[0] === 0 ? 1 : 0, 'wipe');
 }
-function tmFinish(m) { m.over = true; m.timers.forEach(clearTimeout); matches.delete(m.id); }
+function tmFinish(m) { m.over = true; m.timers.forEach(cancel); matches.delete(m.id); }
 function tmEnd(m, win, why) {
   if (m.over) return; tmFinish(m);
   const ps = m.ps.map(id => players.get(id)).filter(q => q && q.tm && q.tm.m === m), sides = new Map(ps.map(q => [q.id, q.tm.side]));
-  for (const q of ps) { q.tm = null; q.hp = MAX_HP; q.dead = false; q.spawnAt = Date.now(); q.state = null }
+  for (const q of ps) { q.combatUntil = 0; q.tm = null; q.hp = MAX_HP; q.dead = false; q.spawnAt = Date.now(); q.state = null }
   for (const q of ps) q.conn.send({ t: 'tmend', win, side: sides.get(q.id), why: why || '', players: worldList(q) });
   showToWorld(ps);
   console.log('Team-Match #' + m.id + ' beendet: ' + (win < 0 ? 'unentschieden' : win ? 'blau' : 'rot') + ' (' + why + ')');
@@ -301,7 +372,7 @@ function tmCancel(m) { // Abstimmung abgebrochen: die Übrigen bleiben in der Wa
 function matchLeave(p, why) {
   const t = p.tm; if (!t) return; const m = t.m;
   tmSend(m, { t: 'leave', id: p.id }, p);
-  p.tm = null; p.hp = MAX_HP; p.dead = false; p.spawnAt = Date.now(); p.state = null;
+  p.combatUntil = 0; p.tm = null; p.hp = MAX_HP; p.dead = false; p.spawnAt = Date.now(); p.state = null;
   if (!p.leaving) { p.conn.send({ t: 'tmend', win: -3, why, players: worldList(p) }); showToWorld([p]) }
   if (m.over) return;
   if (m.map < 0) return tmCancel(m);
@@ -327,7 +398,27 @@ function duelInvite(p, arg, map, now) {
 }
 function command(p, x, now) {
   const sp = x.indexOf(' '), cmd = (sp < 0 ? x : x.slice(0, sp)).toLowerCase(), arg = sp < 0 ? '' : x.slice(sp + 1).trim();
+  if (brk && !p.admin && cmd !== '/admin') return sys(p, 'Das Spiel ist pausiert.');
+  if (cmd === '/leave' && p.combatUntil > now && !p.dead) return sys(p, 'Du bist im Combat: noch ' + Math.ceil((p.combatUntil - now) / 1000) + ' s.');
+  if (mh && (cmd.startsWith('/duel') || cmd === '/imun' || cmd === '/fly' || cmd === '/drop')) return sys(p, 'Im Manhunt nicht möglich.');
   switch (cmd) {
+    case '/break':
+      if (!p.admin) break;
+      setBreak(!brk);
+      return sys(p, brk ? 'Pause für alle. Nochmal /break zum Weiterspielen.' : 'Weiter geht’s.');
+    case '/manhunt': {
+      if (!p.admin) break;
+      if (mh || brk) return sys(p, 'Erst /end bzw. /break beenden.');
+      const v = findPlayer(arg, null);
+      if (!v) return sys(p, 'Spieler „' + arg.slice(0, 16) + '“ ist nicht online.');
+      if (!ready().some(q => q !== v && !q.admin)) return sys(p, 'Es braucht mindestens einen Hunter (kein Admin).');
+      return mhStart(v);
+    }
+    case '/end':
+      if (!p.admin) break;
+      if (!mh) return sys(p, 'Es läuft kein Manhunt.');
+      setBreak(false);
+      return mhEnd('Spiel abgebrochen. Niemand gewinnt.');
     case '/duel': return duelInvite(p, arg, 0, now);
     case '/duelaccept': {
       const inv = invites.get(p.id);
@@ -353,6 +444,7 @@ function command(p, x, now) {
     case '/admin':
       if (ADMIN_PW && arg !== ADMIN_PW) break;
       p.admin = !p.admin; if (!p.admin) { p.imun = false; p.fly = false; p.conn.send({ t: 'fly', on: false }) }
+      if (brk && ![...players.values()].some(q => q.admin)) setBreak(false);
       return p.conn.send({ t: 'adm', x: p.admin ? 'Admin aktiv' : 'Admin aus' });
     case '/ban': {
       if (!p.admin) break;
@@ -396,14 +488,32 @@ const inLobby = q => !q.duel && !q.tm && !!(q.state && Array.isArray(q.state.p) 
 function handle(p, m) {
   if (!m || typeof m.t !== 'string') return;
   const now = Date.now();
+  if (brk && !['hello', 'chat', 'lb'].includes(m.t)) return; // Pause: nur Chat und Befehle
+  if (mh && ['duelreq', 'duelans', 'dq', 'tq', 'respawn'].includes(m.t)) return;
   switch (m.t) {
+    case 'wco': // Kiste im Manhunt geöffnet: für alle offen
+      if (!mh || !mh.live || p.dead || !/^x?\d{1,3}$/.test(m.k)) return;
+      opened.add(m.k); broadcast({ t: 'wco', k: m.k }, p); break;
+    case 'idrop': {
+      if (!p.ready || p.dead || p.duel || p.tm || inLobby(p) || piles.size >= 150) return;
+      if (!((m.k in DMG) || (m.k in MEAT)) || !Array.isArray(m.p) || !m.p.every(Number.isFinite)) return;
+      const q = { id: nextPile++, k: m.k, p: m.p.slice(0, 3) };
+      piles.set(q.id, q); sendRoom({ t: 'pile', pile: q }, p, true); break;
+    }
+    case 'itake': {
+      const q = piles.get(m.id);
+      if (!q || !p.ready || p.dead || p.duel || p.tm) return;
+      piles.delete(q.id); sendRoom({ t: 'unpile', id: q.id }, p, true); p.conn.send({ t: 'give', k: q.k }); break;
+    }
     case 'hello': {
       p.name = cleanName(m.name); p.cid = String(m.cid || '').replace(/[^\w-]/g, '').slice(0, 40);
       { const left = banLeft(p); if (left > 0) { p.conn.send({ t: 'banned', s: Math.ceil(left / 1000) }); setTimeout(() => p.conn.kill(), 300); return } }
       p.look = cleanLook(m.look); p.ready = true; p.hp = MAX_HP; p.dead = false; p.spawnAt = now;
       const e = entry(p.name); e.name = p.name;
-      p.conn.send({ t: 'welcome', id: p.id, maxHp: MAX_HP, time: gameMin(), players: worldList(p), lb: lbData(), drop: dropInfo(), items: [] });
+      p.conn.send({ t: 'welcome', id: p.id, maxHp: MAX_HP, time: gameMin(), players: worldList(p), lb: lbData(), drop: dropInfo(), items: [], brk: !!brk, piles: [...piles.values()] });
+      if (mh) { p.conn.send({ t: 'mhstart', sid: mh.sid, name: mh.name, role: 'spec', late: 1 }); for (const k of opened) p.conn.send({ t: 'wco', k }); }
       sendRoom({ t: 'join', id: p.id, name: p.name, look: p.look }, p);
+      if (mh) mhSpectate(p);
       broadcast({ t: 'lb', lb: lbData() });
       console.log(p.name + ' ist da (' + [...players.values()].filter(q => q.ready).length + ' online)');
       break;
@@ -435,6 +545,7 @@ function handle(p, m) {
       if (p.tm && (!p.tm.m.live || v.tm.side === p.tm.side)) return; // Team-Match: erst nach dem Countdown, kein Friendly Fire
       if (p.duel && (!p.duel.live || (w !== 'rifle' && w !== 'ar'))) return; // im Duell: erst nach dem Countdown, nur Sturm- und Jagdgewehr
       if (v.imun) return;
+      if (mh && (!mh.live || p.mhRole === v.mhRole)) return; // Hunter verletzen sich nicht gegenseitig
       if (now - v.spawnAt < SPAWN_SHIELD) return;
       const gap = MIN_GAP[w] * 1000 * .8;
       if (p.last[w] && now - p.last[w] < gap) return; p.last[w] = now;
@@ -442,6 +553,7 @@ function handle(p, m) {
       let dmg = Math.round(DMG[w] * n * (m.h ? HEAD_BONUS : 1));
       if (v.items.has('vest') && !v.duel && !v.tm) dmg = Math.max(1, Math.round(dmg / 2)); // Kampfschutzweste: halber Schaden
       v.hp = Math.max(0, v.hp - dmg);
+      v.combatUntil = v.hp > 0 ? now + COMBAT_MS : 0;
       sendRoom({ t: 'hp', id: v.id, hp: v.hp, by: p.id, dmg }, v, true);
       if (v.hp <= 0) {
         v.dead = true;
@@ -452,6 +564,9 @@ function handle(p, m) {
         } else if (p.tm) { // Team-Kills zählen nicht fürs Leaderboard
           sendRoom({ t: 'kill', k: p.id, kn: p.name, v: v.id, vn: v.name, w, tm: 1 }, p, true);
           tmCheck(p.tm.m);
+        } else if (mh) {
+          sendRoom({ t: 'kill', k: p.id, kn: p.name, v: v.id, vn: v.name, w, tm: 1 }, p, true);
+          if (v.id === mh.sid) mhEnd('Die Hunter gewinnen!'); else { mhSpectate(v); mhCheck() }
         } else {
           p.k++; v.d++;
           entry(p.name).kills++; entry(v.name).deaths++; saveBoard();
@@ -534,7 +649,9 @@ function leave(p) {
   invites.delete(p.id);
   tq.delete(p.id); dq.delete(p.id);
   players.delete(p.id);
+  if (brk && ![...players.values()].some(q => q.admin)) setBreak(false); // sonst bliebe das Spiel für immer stehen
   tqUpdate(); dqUpdate();
+  if (mh) { if (p.id === mh.sid) mhEnd('Der Speedrunner ist weg. Niemand gewinnt.'); else mhCheck() }
   if (p.ready) { sendRoom({ t: 'leave', id: p.id }, p); broadcast({ t: 'lb', lb: lbData() }); console.log(p.name + ' ist gegangen') }
 }
 

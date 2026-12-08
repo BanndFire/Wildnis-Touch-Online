@@ -165,6 +165,10 @@ input[type=range]{width:100%;height:32px;accent-color:#ffc94d}
 body.duel #mm{visibility:hidden}
 body.title #duelHud,body.dress #duelHud,body.title #duelCd,body.dress #duelCd{display:none!important}
 #feed .me{box-shadow:0 0 0 2px var(--acc)}
+#combat{position:fixed;left:50%;top:24%;transform:translateX(-50%);pointer-events:none;z-index:3;color:#4da3ff;font-size:13px;font-weight:700;text-shadow:0 1px 3px #000;white-space:nowrap}
+#brkOv{position:fixed;left:50%;top:34%;transform:translateX(-50%);pointer-events:none;z-index:4;color:#fff;font-size:34px;font-weight:800;text-shadow:0 2px 10px #000;white-space:nowrap}
+#mhTxt{position:fixed;left:6%;right:6%;top:30%;text-align:center;pointer-events:none;z-index:4;color:#ffc94d;font-size:30px;font-weight:800;text-shadow:0 2px 10px #000}
+#mhTxt.hidden,#combat.hidden,#brkOv.hidden{display:none}
 #hurt{position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(circle,transparent 45%,#ff1f3d 125%);opacity:0;transition:opacity .4s}
 #deadOv{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:4;background:#13233fe6;border:2px solid #ff4d6d;border-radius:20px;padding:16px 26px;text-align:center;pointer-events:none;white-space:nowrap}
 #deadOv h2{font:28px 'Russo One',sans-serif;color:#ff4d6d;margin:0 0 6px}
@@ -301,7 +305,7 @@ body.title #duelRes,body.dress #duelRes{display:none!important}
 <circle r="1.6" fill="#ff2b4a"/></svg></div>
 <div id="reload" class="hidden"><span>Nachladen</span><i><b id="rlFill"></b></i></div>
 <div id="cross"><i class="d"></i><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i></div>
-<div id="toast"></div>
+<div id="toast"></div><div id="mhTxt" class="hidden"></div><div id="combat" class="hidden"></div><div id="brkOv" class="hidden">⏸ PAUSE</div>
 <div id="teamHud" class="hidden"></div>
 <div id="duelRes" class="hidden"><h2 id="drT"></h2><div class="sc" id="drS"></div><small id="drO"></small><div class="dr"><button id="drAgain" type="button">Revanche (J)</button><button id="drClose" type="button">Schliessen (K)</button></div></div>
 <div id="duelInv" class="hidden"><div id="duelInvT"></div><div class="dr"><button id="diYes" type="button">Annehmen (J)</button><button id="diNo" type="button">Ablehnen (K)</button></div></div>
@@ -947,6 +951,42 @@ const ammo={};for(const k in MAG)ammo[k]=MAG[k];let reloadT=0,reloadDur=1,reload
 let scopes=0;const scoped={};
 const MEAT={deer:30,fox:20,rabbit:10},MEATN={deer:'Rehfleisch',fox:'Fuchsfleisch',rabbit:'Hasenfleisch'},meats=[],stash={deer:0,fox:0,rabbit:0},MAXSTASH=5;
 let flying=false,flyUpT=0,inDuel=false,duelFreeze=false,duelOpp=null,duelSc=[0,0],duelSave=null,duelSide=0,duelTimers=[];
+let combatEnd=0,brk=false,brkLast=0;
+const combatLeft=()=>dead?0:Math.max(0,Math.ceil((combatEnd-performance.now())/1000));
+function combatBlock(){const s=combatLeft();if(s>0)toast('Im Combat: noch '+s+' s');return s>0}
+let mh=null,mhX=[],mhSave=null,lastTap={k:'',t:0,timer:0};const piles=new Map();
+const mapHide=r=>mh?!(mh.leak&&r.id===mh.sid):r.tgt.k;
+function showW(){cur=Math.min(cur,inv.length-1);backW=1;swingT=0;reloadT=0;for(const k in models)models[k].visible=false;models[inv[cur]].visible=true;renderWheel();renderInv()}
+function noneW(){if(!models.none){WEAP.none=Object.assign({},WEAP.knife,{name:'Leere Hände',range:0,dmg:0});ICON.none='';models.none=new T.Group()}}
+function addW(k){inv.push(k);const i=inv.indexOf('none');if(i>=0)inv.splice(i,1);cur=inv.indexOf(k);showW()}
+function dropThing(k){if(!online||inDuel||inTeam||inTrain||inLobby||dead||spec||brk)return;
+ if(k in stash){if(!stash[k])return;stash[k]--}else{const i=inv.indexOf(k);if(i<0||k==='none')return;inv.splice(i,1);delete scoped[k];if(!inv.length){noneW();inv.push('none')}}
+ showW();netSend({t:'idrop',k,p:[pos.x,pos.y,pos.z]});toast('Fallen gelassen')}
+function addPile(q){const g=mesh(B(.45,.25,.45),new T.MeshBasicMaterial({color:q.k in stash?0xd9534f:0xffc94d}),scene,q.p[0],q.p[1]+.2,q.p[2]);piles.set(q.id,{g,k:q.k,p:q.p,armed:false,sent:0})}
+function delPile(id){const q=piles.get(id);if(q){scene.remove(q.g);piles.delete(id)}}
+function updatePiles(){if(dead||spec||inDuel||inTeam||inLobby)return;const t=performance.now();
+ for(const [id,q] of piles){const d=Math.hypot(q.p[0]-pos.x,q.p[2]-pos.z),dy=Math.abs(q.p[1]-pos.y);if(d>1.8)q.armed=true;
+  else if(q.armed&&d<1&&dy<1.6&&t-q.sent>1500&&(q.k in stash?stash[q.k]<MAXSTASH:!inv.includes(q.k))){q.sent=t;netSend({t:'itake',id})}}}
+function resetChests(){for(const c of chests)if(c.ti===undefined&&!c.drop)c.open=false}
+function mhChests(){let s=1;const R=()=>(s=(s*16807)%2147483647)/2147483647;
+ for(let i=0,n=0;i<600&&n<45;i++){const x=R()*300-150,z=R()*300-120;if(!dropSpotOK(x,z))continue;chest(x,H(x,z),z,R()*6.28,rollLoot(4711,n));const c=chests[chests.length-1];c.mi='x'+n++;mhX.push([c,solids[solids.length-1]])}}
+function mhClear(){for(const [c,s] of mhX){scene.remove(c.g);chests.splice(chests.indexOf(c),1);solids.splice(solids.indexOf(s),1)}mhX=[]}
+function mhText(t,ms){const el=$('mhTxt');el.textContent=t;el.classList.remove('hidden');clearTimeout(mhText.t);if(ms)mhText.t=setTimeout(()=>el.classList.add('hidden'),ms)}
+function mhStart(m){closePanels();if(dressing)leaveDress();if(inTrain)endTraining(false);if(dqOn)leaveDuelQueue();
+ mhSave={inv:inv.slice(),cur,scopes,scoped:Object.assign({},scoped),stash:Object.assign({},stash)};
+ mh={sid:m.sid,name:m.name,leak:false};mhClear();resetChests();mhChests();
+ noneW();inv.length=0;inv.push('none');cur=0;scopes=0;for(const k in scoped)delete scoped[k];for(const k in stash)stash[k]=0;showW();
+ inLobby=inTL=inTR=false;tmVoteOn=false;dead=false;spec=false;flying=false;Pl.visible=true;setHp(100);$('deadOv').classList.add('hidden');$('voteOv').classList.add('hidden');$('teamHud').classList.add('hidden');
+ let cx=0,cz=30;for(let r=0;r<60&&!dropSpotOK(cx,cz);r++){cx=Math.cos(r*2.4)*r;cz=30+Math.sin(r*2.4)*r}
+ const a=Math.max(0,m.i)/Math.max(1,m.n)*2*PI,d=m.role==='hunter'?10:0,x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d;
+ pos.set(x,H(x,z)+.3,z);vel.set(0,0,0);camY=pos.y;yaw=facing=d?Math.atan2(x-cx,z-cz):0;pitch=0;fireHeld=aimHeld=false;
+ if(m.late)return;duelFreeze=true;
+ mhText(m.role==='runner'?'Du bist der Speedrunner. Bleib als einziger am Leben und gewinne das Spiel.':m.role==='hunter'?'Du bist ein Hunter: Jage '+m.name+' und gewinne das Spiel.':'Manhunt auf '+m.name+': Du schaust zu.')}
+function mhSpec(){dead=false;spec=true;flying=true;Pl.visible=false;duelFreeze=false;$('deadOv').classList.add('hidden');pos.y+=6;toast('Du bist Zuschauer')}
+function mhEnd(m){if(!mh)return;mh=null;mhClear();resetChests();const S=mhSave;
+ if(S){inv.length=0;inv.push(...S.inv);cur=S.cur;scopes=S.scopes;for(const k in scoped)delete scoped[k];Object.assign(scoped,S.scoped);Object.assign(stash,S.stash);showW()}
+ closePanels();dead=false;spec=false;flying=false;duelFreeze=false;Pl.visible=true;setHp(100);$('deadOv').classList.add('hidden');inLobby=true;placeInLobby(false);mhText(m.msg,6000)}
+function setBrk(on){brk=!!on;brkLast=performance.now();if(brk){fireHeld=aimHeld=false}$('brkOv').classList.toggle('hidden',!brk)}
 // Spezial-Gegenstände aus dem Random Drop (der Server entscheidet, wer was hat)
 const myItems={aimscope:0,goggles:0,vest:0,boots:0},ITEMN={aimscope:'Autoaim-Zielfernrohr',goggles:'Tech-Brille',vest:'Kampfschutzweste',boots:'Sprint-Schuhe'};
 let autoW=null,gogOn=false,drop=null,gogActive=false,inLobby=false,inTL=false,inTeam=false,spec=false,tmSide=-1,tmIdx=0,tmap=null,tmCnt=[0,0],tmVoteOn=false,tmVoteEnd=0,tmSel=-1,tlN=0,tlNeed=8,tlSize=4,inTR=false,inTrain=null,trFix=null,trAnimals=[],trT0=0,trLeft=0,dqOn=false,dqN=0;
@@ -1096,7 +1136,9 @@ function renderInv(){const cells=inv.map((id,i)=>'<button type="button" class="t
  cells.push('<button type="button" class="tile'+(lampOn?' sel':'')+'" data-l="1">'+svgI('lamp')+'Laterne<small>'+(lampOn?'leuchtet · antippen = aus':'aus · antippen = an')+'</small></button>');
  if(online)renderItemTiles(cells);
  while(cells.length<12)cells.push('<div class="tile empty"><small>leer</small></div>');$('invGrid').innerHTML=cells.join('')}
-$('invGrid').addEventListener('click',e=>{const t=e.target.closest('.tile');if(!t)return;if(t.dataset.meat){eatStash(t.dataset.meat);return}if(t.dataset.l){toggleLamp();return}if(t.dataset.it){useItem(t.dataset.it);return}if(t.dataset.sc){toggleScope();return}if(t.dataset.i!==undefined){setW(+t.dataset.i);renderInv()}});
+$('invGrid').addEventListener('click',e=>{const t=e.target.closest('.tile');if(!t)return;const tk=t.dataset.meat||(t.dataset.i!==undefined?inv[+t.dataset.i]:'');
+ if(tk){const n=performance.now(),dbl=lastTap.k===tk&&n-lastTap.t<400;clearTimeout(lastTap.timer);lastTap={k:dbl?'':tk,t:n,timer:0};if(dbl){dropThing(tk);return}}
+ if(t.dataset.meat){lastTap.timer=setTimeout(()=>eatStash(tk),400);return}if(t.dataset.l){toggleLamp();return}if(t.dataset.it){useItem(t.dataset.it);return}if(t.dataset.sc){toggleScope();return}if(t.dataset.i!==undefined){setW(+t.dataset.i);renderInv()}});
 function setW(i){if(i===cur)return;cur=i;backW=1;swingT=0;reloadT=0;for(const k in models)models[k].visible=false;models[inv[cur]].visible=true;renderWheel();renderInv()}
 function switchW(d){setW((cur+d+inv.length)%inv.length)}
 function toggleScope(){const id=inv[cur],W_=WEAP[id];if(W_.kind==='melee'){toast('Zielfernrohre passen nur auf Schusswaffen');return}
@@ -1106,7 +1148,7 @@ function toggleScope(){const id=inv[cur],W_=WEAP[id];if(W_.kind==='melee'){toast
 const zoomK=()=>hasScope(inv[cur])?lerp(1,.4,aimW):1;
 function renderAmmo(){const id=inv[cur],el=$('ammo');if(!MAG[id]){el.textContent='';return}
  el.textContent=reloadT>0?'lädt …':ammo[id]+' / '+MAG[id];el.classList.toggle('low',reloadT<=0&&ammo[id]<=Math.ceil(MAG[id]/4))}
-function startReload(){const id=inv[cur];if(!MAG[id]||reloadT>0||ammo[id]>=MAG[id]||dead)return;reloadId=id;reloadDur=RLD[id];reloadT=reloadDur;renderAmmo()}
+function startReload(){if(brk)return;const id=inv[cur];if(!MAG[id]||reloadT>0||ammo[id]>=MAG[id]||dead)return;reloadId=id;reloadDur=RLD[id];reloadT=reloadDur;renderAmmo()}
 function toggleLamp(){lampOn=!lampOn;lantern.visible=lampOn;$('lampPill').textContent=lampOn?'Laterne an':'Laterne aus';renderInv();toast(lampOn?'Laterne an':'Laterne aus')}
 function togglePanel(id){if(dressing)return;if(id==='bigmap'&&inDuel){toast('Im Duell gibt es keine Karte');return}const el=$(id),open=el.classList.contains('hidden');closePanels();if(open){el.classList.remove('hidden');paused=true;fireHeld=aimHeld=false;try{if(document.pointerLockElement)document.exitPointerLock()}catch(_){}if(id==='inv')renderInv();else if(id==='lb'){renderLb();netSend({t:'lb'})}else if(id==='bigmap')renderBigMap();else renderBinds()}}
 function closePanels(){$('chatBar').classList.add('hidden');$('bigmap').classList.add('hidden');try{$('chatIn').blur()}catch(_){}$('inv').classList.add('hidden');$('lb').classList.add('hidden');$('set').classList.add('hidden');capture=null;paused=false;for(const k in keys)keys[k]=false}
@@ -1130,9 +1172,9 @@ function eatStash(t){if(dead||!(stash[t]>0))return;if(online&&hp>=100){toast('Du
  stash[t]--;doEat(t);if(!$('inv').classList.contains('hidden'))renderInv()}
 function nearChest(){let best=null,bd=2.1;for(const c of chests){if(c.open)continue;const d=Math.hypot(c.x-pos.x,c.z-pos.z)-(c.drop?1.4:0);if(d<bd&&Math.abs(c.y-pos.y)<(c.drop?2.6:1.5)){bd=d;best=c}}return best}
 
-function useChest(){if(paused||spec)return;if(inLobby){if(nearPad())openDress();return}const c=nearChest();if(!c){const mt=nearMeat();if(mt&&!dead)pickMeat(mt);return}if(c.drop){dropTry(c);return}c.open=true;if(c.ti!==undefined)netSend({t:'tco',i:c.ti});
+function useChest(){if(paused||spec)return;if(inLobby){if(nearPad())openDress();return}const c=nearChest();if(!c){const mt=nearMeat();if(mt&&!dead)pickMeat(mt);return}if(c.drop){dropTry(c);return}c.open=true;if(c.ti!==undefined)netSend({t:'tco',i:c.ti});else if(mh)netSend({t:'wco',k:c.mi||String(chests.indexOf(c))});
  if(c.loot==='scope'){scopes++;toast('Gefunden: Zielfernrohr! Im Rucksack auf eine Waffe setzen.');renderInv()}
- else if(c.loot&&!inv.includes(c.loot)){inv.push(c.loot);toast('Gefunden: '+WEAP[c.loot].name);renderWheel()}else toast(c.msg);renderPrompt(true)}
+ else if(c.loot&&!inv.includes(c.loot)){addW(c.loot);toast('Gefunden: '+WEAP[c.loot].name)}else toast(c.msg);renderPrompt(true)}
 
 // ================= Wetter & Zeit =================
 const WX={klar:{n:'Klar',cloud:.05,rain:0,fog:0,storm:0},wolkig:{n:'Bewölkt',cloud:.6,rain:0,fog:.08,storm:0},regen:{n:'Regen',cloud:.88,rain:.8,fog:.25,storm:0},
@@ -1185,7 +1227,7 @@ function drawMM(nb){const c=mctx,R=MMR,s=R/MRANGE,cs=Math.cos(yaw),sn=Math.sin(y
  c.fillStyle='rgba(255,236,170,.16)';c.beginPath();c.moveTo(R,R);c.arc(R,R,R*.62,-PI2-.5,-PI2+.5);c.closePath();c.fill();
  // ungeöffnete Kisten
  for(const ch of chests){if(ch.open||ch.drop)continue;const [x,y]=scr(ch.x,ch.z);if(Math.hypot(x-R,y-R)>R-7)continue;c.fillStyle='#ffc94d';c.strokeStyle='#3a2a12';c.lineWidth=1.5;c.fillRect(x-3.5,y-3,7,6);c.strokeRect(x-3.5,y-3,7,6)}
- if(online)for(const r of remotes.values()){if(!r.has||r.dead||r.tgt.k)continue;const [x,y]=scr(r.R.root.position.x,r.R.root.position.z);if(Math.hypot(x-R,y-R)>R-6)continue;
+ if(online)for(const r of remotes.values()){if(!r.has||r.dead||mapHide(r))continue;const [x,y]=scr(r.R.root.position.x,r.R.root.position.z);if(Math.hypot(x-R,y-R)>R-6)continue;
   c.fillStyle='#ff4d6d';c.strokeStyle='#fff';c.lineWidth=1.5;c.beginPath();c.arc(x,y,4.5,0,PI*2);c.fill();c.stroke()}
  c.restore();
  // Drop-Kiste (am Rand, wenn weiter weg)
@@ -1471,7 +1513,7 @@ function leaveDress(){const n=$('dName').value.replace(/[<>&"'`]/g,'').replace(/
  if(online)sendLook();placeInLobby(true);keys.Enter=false}
 function startGame(){if(dressing){leaveDress();return}if(!running)enterLobby()}
 function leftLobby(){if(dqOn)leaveDuelQueue(true);inLobby=false;startTime=performance.now();renderPrompt(true);toast('Los! Landen und überleben')}
-function toLobby(){if(!running||dressing)return;if(dqOn){leaveDuelQueue();return}if(inTeam){leaveMatch();return}if(inDuel)return;if(inTrain){endTraining(false);return}if(inLobby&&!inTL&&!inTR)return;
+function toLobby(){if(!running||dressing)return;if(brk){toast('Das Spiel ist pausiert');return}if(mh){toast('Im Manhunt gibt es keine Lobby');return}if(dqOn){leaveDuelQueue();return}if(!inTrain&&!inLobby&&combatBlock())return;if(inTeam){leaveMatch();return}if(inDuel)return;if(inTrain){endTraining(false);return}if(inLobby&&!inTL&&!inTR)return;
  if(dead){toast('Erst wieder einsteigen');return}
  if(inTL){netSend({t:'tq',on:false});if(tmVoteOn)netSend({t:'tleave'});inTL=false;tmVoteOn=false;$('teamHud').classList.add('hidden');$('voteOv').classList.add('hidden')}
  closePanels();inTR=false;inLobby=true;placeInLobby(false);toast('Zurück in der Lobby')}
@@ -1524,7 +1566,7 @@ function renderBigMap(){const cv=$('bm'),c=cv.getContext('2d'),N=cv.width,k=N/10
  for(const ch of chests){if(ch.open||ch.drop)continue;c.fillStyle='#ffc94d';c.strokeStyle='#3a2a12';c.lineWidth=2;c.fillRect(X(ch.x)-5,Z(ch.z)-4,10,8);c.strokeRect(X(ch.x)-5,Z(ch.z)-4,10,8)}
  if(drop&&!inDuel){const x=X(drop.x),y=Z(drop.z);c.fillStyle='#37e2ff';c.strokeStyle='#13233f';c.lineWidth=3;c.beginPath();c.moveTo(x,y-18);c.lineTo(x+14,y);c.lineTo(x,y+18);c.lineTo(x-14,y);c.closePath();c.stroke();c.fill();pill(x,y-38,'Drop','#37e2ff')}
  // andere Spieler (Schleichende erscheinen nicht)
- if(online)for(const r of remotes.values()){if(!r.has||r.dead||r.tgt.k)continue;const x=X(r.R.root.position.x),y=Z(r.R.root.position.z);
+ if(online)for(const r of remotes.values()){if(!r.has||r.dead||mapHide(r))continue;const x=X(r.R.root.position.x),y=Z(r.R.root.position.z);
   c.fillStyle='#ff4d6d';c.strokeStyle='#fff';c.lineWidth=3;c.beginPath();c.arc(x,y,9,0,PI*2);c.fill();c.stroke();if(r.name)pill(x,y-28,r.name,'#fff')}
  // du
  c.save();c.translate(X(pos.x),Z(pos.z));c.rotate(-yaw);c.fillStyle='#ffc94d';c.strokeStyle='#13233f';c.lineWidth=4;c.beginPath();c.moveTo(0,-20);c.lineTo(14,14);c.lineTo(0,7);c.lineTo(-14,14);c.closePath();c.stroke();c.fill();c.restore();
@@ -1578,7 +1620,7 @@ function updateRemotes(dt){const k=1-Math.exp(-14*dt);
   for(const id in r.R.scope)r.R.scope[id].visible=id===r.w&&!!r.tgt.sc;
   r.flashT-=dt;const fl=r.R.flash[r.w];if(fl){fl.visible=r.flashT>0;if(fl.visible)fl.scale.setScalar(rnd(.7,1.4))}
   r.tag.position.set(o.x,o.y+1.72,o.z)}}
-function nearestRemote(){let b=null,bd=1e9;for(const r of remotes.values())if(r.has&&!r.dead&&!r.tgt.k&&r.R.root.position.y<250){const d=r.R.root.position.distanceTo(pos);if(d<bd){bd=d;b=r.R.root.position}}return b}
+function nearestRemote(){if(mh){const r=remotes.get(mh.sid);return mh.leak&&r&&r.has&&!r.dead?r.R.root.position:null}let b=null,bd=1e9;for(const r of remotes.values())if(r.has&&!r.dead&&!r.tgt.k&&r.R.root.position.y<250){const d=r.R.root.position.distanceTo(pos);if(d<bd){bd=d;b=r.R.root.position}}return b}
 // --- Treffer auf Spieler: Strahl gegen senkrechte Kapsel ---
 function rayPlayer(o,d,near,maxT){let best=null;
  for(const r of remotes.values()){if(!r.has||r.dead||(inTeam&&r.team===tmSide))continue;const b=r.R.root.position,y0=b.y+.15,hh=1.2,rad=.3;
@@ -1611,7 +1653,7 @@ function feed(html,me,chat){const el=document.createElement('div');el.innerHTML=
 const countOnline=()=>{let n=1;for(const r of remotes.values())n++;setNet('Online · '+n+(n===1?' Spieler':' Spieler'),true)};
 function onNet(m){switch(m.t){
  case 'time':if(Number.isFinite(m.m))gameMin=m.m;break;
- case 'welcome':myId=m.id;if(Number.isFinite(m.time))gameMin=m.time;for(const p of m.players||[])addRemote(p);lbCache=m.lb;setItems(m.items||[]);if(m.drop)startDrop(m.drop,true);else clearDrop();if(dead)respawn(true);else setHp(100);countOnline();
+ case 'welcome':myId=m.id;combatEnd=0;setBrk(m.brk);if(mh)mhEnd({msg:'Neu verbunden'});for(const id of [...piles.keys()])delPile(id);(m.piles||[]).forEach(addPile);if(Number.isFinite(m.time))gameMin=m.time;for(const p of m.players||[])addRemote(p);lbCache=m.lb;setItems(m.items||[]);if(m.drop)startDrop(m.drop,true);else clearDrop();if(dead)respawn(true);else setHp(100);countOnline();
   toast(remotes.size?'Online! '+remotes.size+(remotes.size===1?' anderer Spieler':' andere Spieler')+' da':'Online! Warte auf Freunde…');break;
  case 'join':addRemote(m);countOnline();feed('<b>'+esc(m.name)+'</b> ist dabei');break;
  case 'leave':{const r=remotes.get(m.id);if(r){feed('<b>'+esc(r.name)+'</b> ist gegangen');dropRemote(r);remotes.delete(m.id)}countOnline();break}
@@ -1619,7 +1661,18 @@ function onNet(m){switch(m.t){
  case 's':{const r=remotes.get(m.id);if(r)setRemoteState(r,m);break}
  case 'shot':{const r=remotes.get(m.id);if(r&&r.has&&!r.dead&&r.w&&Array.isArray(m.e)){r.flashT=.06;r.R.root.updateMatrixWorld(true);const a=r.R.mz[r.w].getWorldPosition(new T.Vector3());
   tracer(a,new T.Vector3(m.e[0],m.e[1],m.e[2]),WEAP[r.w].col||0xfff2a8);if(a.distanceTo(pos)<60)for(const an of animals)if(an.alive&&an.g.position.distanceTo(a)<hearR(an.c,1))an.flee=Math.max(an.flee,4)}break}
- case 'hp':if(m.id===myId){if(m.hp<hp){$('hurt').style.opacity='.85';setTimeout(()=>$('hurt').style.opacity='0',180);camShake=Math.max(camShake,.5)}setHp(m.hp)}
+ case 'break':setBrk(m.on);break
+ case 'mhstart':mhStart(m);break
+ case 'mhgo':duelFreeze=false;mhText('LOS! Suche Waffen!',2500);break
+ case 'mhspec':mhSpec();break
+ case 'mhend':mhEnd(m);break
+ case 'leak':if(mh){mh.leak=m.on;if(m.on)toast('Position von '+mh.name+' ist 15 s sichtbar')}break
+ case 'wco':for(let i=0;i<chests.length;i++){const c=chests[i];if(c.ti===undefined&&!c.drop&&(c.mi||String(i))===m.k)c.open=true}break
+ case 'pile':addPile(m.pile);break
+ case 'unpile':delPile(m.id);break
+ case 'lootreset':for(const id of [...piles.keys()])delPile(id);break
+ case 'give':if(m.k in stash){stash[m.k]++;renderInv()}else if(!inv.includes(m.k))addW(m.k);toast('Aufgehoben');break
+ case 'hp':if(m.id===myId){if(m.hp<=0)combatEnd=0;if(m.hp<hp){if(m.by&&m.hp>0)combatEnd=performance.now()+20000;$('hurt').style.opacity='.85';setTimeout(()=>$('hurt').style.opacity='0',180);camShake=Math.max(camShake,.5)}setHp(m.hp)}
   else{const r=remotes.get(m.id);if(r){r.hp=m.hp;drawTag(r)}}break;
  case 'kill':{const kn=esc(m.kn),vn=esc(m.vn),wn=WEAP[m.w]?WEAP[m.w].name:'';
   feed('<b>'+kn+'</b> ➜ '+vn+(wn?' <span style="opacity:.7">('+wn+')</span>':''),m.k===myId||m.v===myId);
@@ -1634,10 +1687,10 @@ function onNet(m){switch(m.t){
  case 'sys':feed('<b>›</b> '+esc(m.x),false,true);if(m.big)toast(String(m.big).slice(0,50));break
  case 'hide':{const r=remotes.get(m.id);if(r){dropRemote(r);remotes.delete(m.id)}countOnline();break}
  case 'show':addRemote(m);countOnline();break
- case 'duelstart':enterDuel(m);break
+ case 'duelstart':combatEnd=0;enterDuel(m);break
  case 'duelgo':duelGo();break
  case 'duelover':duelOver(m);break
- case 'duelend':exitDuel(m);if(m.res)showDuelRes(m);break
+ case 'duelend':combatEnd=0;exitDuel(m);if(m.res)showDuelRes(m);break
  case 'chat':feed('<b>'+esc(m.n)+':</b> '+esc(m.x),m.id===myId,true);break
  case 'drop':startDrop(m,false);break
  case 'dropgone':finishDrop(m);break
@@ -1645,13 +1698,13 @@ function onNet(m){switch(m.t){
  case 'duelinv':showDuelInv(m);break
  case 'dqn':dqN=m.n|0;if(dqOn)dqHud();break
  case 'tqn':tlN=m.n|0;tlNeed=m.need||8;tlSize=m.size||tlSize;tlCount();break
- case 'tmatch':tmMatch(m);break
+ case 'tmatch':combatEnd=0;tmMatch(m);break
  case 'tvotes':renderVote(m.v);break
  case 'tstart':enterTeam(m);break
  case 'tgo':duelGo();break
  case 'tcnt':tmCnt=m.c||[0,0];renderDuelHud();break
  case 'tco':{const c=tmap&&tmap.chests[m.i];if(c&&!c.open)c.open=true;break}
- case 'tmend':exitTeam(m);break
+ case 'tmend':combatEnd=0;exitTeam(m);break
  case 'dropno':toast(m.x||'Nicht möglich');break
  case 'items':setItems(m.items||[],m);break
  case 'itemlost':feed('<b>'+esc(m.n)+'</b> hat '+(m.lost||[]).map(k=>ITEMN[k]||k).join(' + ')+' verloren · zurück im Zufallsgenerator',false,true);break
@@ -1685,7 +1738,7 @@ function renderItemTiles(cells){
  const cw=WEAP[inv[cur]].name,hint={aimscope:autoW===inv[cur]?'sitzt auf '+cw+'<br>antippen = abnehmen':autoW?'sitzt auf '+WEAP[autoW].name+'<br>antippen = auf '+cw+' setzen':'antippen = auf '+cw+' setzen',
   goggles:gogOn?'an · antippen = aus':'aus · antippen = an',vest:'aktiv · halber Schaden',boots:'aktiv · schneller rennen'};
  for(const k of ['aimscope','goggles','vest','boots'])if(myItems[k])cells.push('<button type="button" class="tile'+((k==='aimscope'&&autoW)||(k==='goggles'&&gogOn)||k==='vest'||k==='boots'?' sel':'')+'" data-it="'+k+'">'+svgI(k)+ITEMN[k]+'<small>'+hint[k]+'</small></button>')}
-function useItem(k){
+function useItem(k){if(brk)return;
  if(k==='aimscope'){const id=inv[cur];if(WEAP[id].kind==='melee'){toast('Passt nur auf Schusswaffen');return}
   if(autoW===id){autoW=null;toast('Autoaim-Zielfernrohr abgenommen')}else{autoW=id;toast('Autoaim-Zielfernrohr auf '+WEAP[id].name)}
   syncScopes();renderInv();renderWheel();return}
@@ -1886,7 +1939,7 @@ function enterTeam(m){if(inDuel)return;const mp=ensureTeamMap(m.map|0);tmap=mp;
  for(let k=0;k<n;k++)duelTimers.push(setTimeout(()=>show(String(n-k)),k*1000));
  toast('Team '+(m.side?'BLAU':'ROT')+' · '+TM_NAMES[m.map|0]+' · du startest nur mit einem Messer, such dir Waffen in den Kisten!')}
 function enterSpec(){spec=true;dead=false;$('deadOv').classList.add('hidden');flying=true;Pl.visible=false;vel.set(0,0,0);document.body.classList.add('spec');$('specBar').classList.remove('hidden');toast('Du schaust jetzt zu')}
-function leaveMatch(){if(online)netSend({t:'tleave'});else finishTeam({players:[]})}
+function leaveMatch(){if(brk||combatBlock())return;if(online)netSend({t:'tleave'});else finishTeam({players:[]})}
 $('specLobby').addEventListener('click',leaveMatch);
 function finishTeam(m){if(!inTeam)return;
  exitDuel({players:(m&&m.players)||[]});
@@ -1998,17 +2051,19 @@ function updateTR(){if(inTR&&pos.y<LY-14){placeInTR();toast('Zurück auf die Pla
  if(inTrain==='melee'&&pos.y<LY-14){pos.set(TRN.x,LY+.02,TRN.z+15);vel.set(0,0,0)}}
 
 function loop(now){
- requestAnimationFrame(loop);const rdt=Math.min(.05,(now-last)/1000);last=now;const dt=paused?0:rdt;time+=dt;
+ requestAnimationFrame(loop);const rdt=Math.min(.05,(now-last)/1000);last=now;const dt=paused||brk?0:rdt;time+=dt;
+ if(brk){const t=performance.now(),el=t-brkLast;brkLast=t;if(combatEnd)combatEnd+=el;if(drop)drop.openAt+=el;tmVoteEnd+=el;invT+=el;resT+=el}
+ {const s=running&&!dressing&&online?combatLeft():0,aimOn=down('aim')||aimHeld,show=s>0&&!aimOn,el=$('combat');el.classList.toggle('hidden',!show);if(show)el.textContent='In Combat: '+s+'s'}
  for(const s of solids)if(s.move){const m=s.move,nv=s.base[m.ax]+Math.sin(time*m.sp+(m.ph||0))*m.amp,dd=nv-s[m.ax];s[m.ax]=nv;s.g.position[m.ax]=nv;if(running&&grounded&&ground===s)pos[m.ax]+=dd}
- const active=running&&!won&&!paused&&!dead&&!duelFreeze&&!dressing,W=WEAP[inv[cur]],aiming=active&&!swimming&&W.kind!=='melee'&&reloadT<=0&&(down('aim')||aimHeld);
+ const active=running&&!won&&!paused&&!dead&&!duelFreeze&&!dressing&&!brk,W=WEAP[inv[cur]],aiming=active&&!swimming&&W.kind!=='melee'&&reloadT<=0&&(down('aim')||aimHeld);
  if(active){const ls=(1-aimW*.6)*zoomK()*sens;
   if(down('lookL'))yaw+=2.2*ls*dt;if(down('lookR'))yaw-=2.2*ls*dt;if(down('lookU'))pitch=Math.min(1.05,pitch+1.5*ls*dt);if(down('lookD'))pitch=Math.max(-1.1,pitch-1.5*ls*dt);
   for(let i=0;i<3;i++)step(dt/3);if(inLobby&&!inTL&&!inTR&&pos.y<LY-9)leftLobby();if(trFix){pos.set(trFix.x,trFix.y,trFix.z);vel.set(0,0,0)}gameMin+=dt*.5;renderWx()}
  else if(online&&running){gameMin+=rdt*.5;renderWx()}
  else if(!running)yaw+=rdt*.08;
- for(const a of animals)a.tr?updateTrain(a,dt):updateAnimal(a,dt);
+ if(!brk)for(const a of animals)a.tr?updateTrain(a,dt):updateAnimal(a,dt);
  const spd=animatePlayer(dt,aiming);
- if(online){netTick(rdt);updateRemotes(rdt);if(dead){deadT-=rdt;if(!inTeam){$('deadTxt').textContent=deadBy+' · Neustart in '+Math.max(1,Math.ceil(deadT))+' s';if(deadT<=0)respawn()}}}
+ if(online){netTick(rdt);updateRemotes(rdt);if(dead&&!brk){deadT-=rdt;if(!inTeam){$('deadTxt').textContent=deadBy+' · Neustart in '+Math.max(1,Math.ceil(deadT))+' s';if(deadT<=0)respawn()}}}
  splashT-=dt;if(swimming&&spd>.5&&splashT<=0){splashT=.3;spark(new T.Vector3(pos.x-Math.sin(facing)*.8,WATER+.05,pos.z-Math.cos(facing)*.8),0xffffff,3,1.6)}
  const ug=underground(pos.x,pos.z,pos.y);underW=damp(underW,ug?1:0,3,rdt);
  // Lautstärke
@@ -2064,7 +2119,7 @@ function loop(now){
   if(tmp!==hudCache.tmp){hudCache.tmp=tmp;$('gTempTxt').innerHTML=tmp+'°<small>Temp.</small>';const tk=clamp((tmp+2)/30,0,1);gTemp.style.strokeDashoffset=(113.1*(1-tk)).toFixed(1);gTemp.style.stroke=tmp<8?'#7fb6ff':tmp<18?'#ffc94d':'#ff9a66'}
   drawMM(online?null:nb);
   const lh=!won&&!paused&&lockOK&&!locked;if(lh!==hudCache.lh){hudCache.lh=lh;$('lockHint').classList.toggle('hidden',!lh)}}
- renderPrompt();updateSky(dt);updateDrop(dt);
+ renderPrompt();updatePiles();updateSky(dt);updateDrop(dt);
  renderFrame()}
 requestAnimationFrame(loop);
 }
