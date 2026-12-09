@@ -414,6 +414,26 @@ function command(p, x, now) {
       if (!ready().some(q => q !== v && !q.admin)) return sys(p, 'Es braucht mindestens einen Hunter (kein Admin).');
       return mhStart(v);
     }
+    case '/kill': {
+      if (!p.admin) break;
+      const v = findPlayer(arg, null);
+      if (!v || !v.ready) return sys(p, 'Spieler „' + arg.slice(0, 16) + '“ ist nicht online.');
+      if (v.dead) return sys(p, v.name + ' ist schon tot.');
+      if (v.duel) return sys(p, v.name + ' ist im Duell. Beende es zuerst.');
+      if (inLobby(v)) return sys(p, v.name + ' ist in der Lobby.');
+      v.hp = 0; v.dead = true; v.combatUntil = 0;
+      sendRoom({ t: 'hp', id: v.id, hp: 0, by: 0, dmg: 0 }, v, true);
+      const kill = { t: 'kill', k: 0, kn: 'Admin', v: v.id, vn: v.name, w: '' };
+      if (v.tm) { sendRoom(Object.assign(kill, { tm: 1 }), v, true); tmCheck(v.tm.m) }
+      else if (mh) {
+        sendRoom(Object.assign(kill, { tm: 1 }), v, true);
+        if (v.id === mh.sid) mhEnd('Der Speedrunner wurde vom Admin getötet. Niemand gewinnt.'); else { mhSpectate(v); mhCheck() }
+      } else {
+        v.d++; entry(v.name).deaths++; saveBoard(); releaseItems(v, null);
+        sendRoom(kill, v, true); broadcast({ t: 'lb', lb: lbData() });
+      }
+      return sys(p, v.name + ' wurde getötet.');
+    }
     case '/end':
       if (!p.admin) break;
       if (!mh) return sys(p, 'Es läuft kein Manhunt.');
