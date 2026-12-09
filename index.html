@@ -345,6 +345,7 @@ body.title #duelRes,body.dress #duelRes{display:none!important}
 <div class="ov hidden" id="set"><div class="card panel"><div class="ph"><h2>Einstellungen</h2><button class="x" id="setX" type="button">Schliessen</button></div>
 <div class="keyOnly"><h3>Tastenbelegung</h3><div class="brow" style="font-size:13px;color:#cfe0ff"><span>Aktion</span><span>Taste 1</span><span>Taste 2</span></div><div id="bindList"></div>
 <p class="hint">Auf eine Taste tippen, dann die neue Taste drücken. Esc bricht ab, die Rücktaste löscht die Belegung.</p></div>
+<label class="sl">Kamera dreht sich beim Richtungswechsel mit <input type="checkbox" id="camFollow"></label>
 <label class="sl">Umschau-Empfindlichkeit <input type="range" id="sens" min="0.4" max="2" step="0.1" value="1"></label>
 <button class="go sm" id="bindReset" type="button">Standard wiederherstellen</button></div></div>
 <div class="ov hidden" id="bigmap"><div class="card panel" style="max-width:min(96vw,calc(100vh - 40px))"><div class="ph"><h2>Karte</h2><button class="x" id="bmX" type="button">Schliessen</button></div><canvas id="bm" width="1000" height="1000"></canvas><div id="bmLeg">Pfeil = du · Gelbe Kästchen = ungeöffnete Kisten · Blaue Raute = Drop-Kiste · Taste M = Karte</div></div></div>
@@ -1010,9 +1011,9 @@ const ACT=[['fwd','Vorwärts'],['back','Rückwärts'],['left','Links'],['right',
 const DEF={fwd:['KeyW',''],back:['KeyS',''],left:['KeyA',''],right:['KeyD',''],jump:['Space',''],sneak:['ShiftLeft',''],sprint:['ControlLeft','KeyQ'],aim:['KeyF',''],attack:['Enter',''],
  inv:['KeyE',''],use:['KeyG',''],next:['KeyC',''],prev:['KeyX',''],lamp:['KeyL',''],goggles:['KeyB',''],lobby:['KeyU',''],reload:['KeyR',''],lookL:['ArrowLeft',''],lookR:['ArrowRight',''],lookU:['ArrowUp',''],lookD:['ArrowDown','']};
 const NAMES={Space:'Leertaste',ShiftLeft:'Shift',ControlLeft:'ctrl / 🌐',AltLeft:'alt',MetaLeft:'cmd',Enter:'Enter',Tab:'Tab',Backquote:'§',ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓',CapsLock:'Feststell'};
-let binds=JSON.parse(JSON.stringify(DEF)),labels={},sens=1;
-try{const s=JSON.parse(localStorage.getItem('wp-binds-v1')||'null');if(s){Object.assign(binds,s.binds||{});labels=s.labels||{};sens=s.sens||1}}catch(_){}
-const saveBinds=()=>{try{localStorage.setItem('wp-binds-v1',JSON.stringify({binds,labels,sens}))}catch(_){}};
+let binds=JSON.parse(JSON.stringify(DEF)),labels={},sens=1,camFollow=false,lookT=0;
+try{const s=JSON.parse(localStorage.getItem('wp-binds-v1')||'null');if(s){Object.assign(binds,s.binds||{});labels=s.labels||{};sens=s.sens||1;camFollow=!!s.camFollow}}catch(_){}
+const saveBinds=()=>{try{localStorage.setItem('wp-binds-v1',JSON.stringify({binds,labels,sens,camFollow}))}catch(_){}};
 const keyName=c=>!c?'–':labels[c]||NAMES[c]||(c.startsWith('Key')?c.slice(3):c.startsWith('Digit')?c.slice(5):c.replace('Numpad','Num '));
 const isGlobe=e=>e.key==='Fn'||e.key==='FnLock'||e.key==='Globe'||e.code==='Fn';
 function normCode(e){if(isGlobe(e))return 'ControlLeft';const c=e.code||e.key;return {ControlRight:'ControlLeft',ShiftRight:'ShiftLeft',AltRight:'AltLeft',MetaRight:'MetaLeft',NumpadEnter:'Enter'}[c]||c}
@@ -1023,7 +1024,7 @@ function renderBinds(){$('bindList').innerHTML=ACT.map(([a,n])=>'<div class="bro
   '<div><span>Zielen (halten)</span><span><kbd>Rechtsklick</kbd></span></div><div><span>Waffe wechseln</span><span><kbd>Mausrad</kbd></span></div>'}
 $('bindList').addEventListener('click',e=>{const b=e.target.closest('.bind');if(!b)return;capture=[b.dataset.a,+b.dataset.i];renderBinds()});
 $('bindReset').addEventListener('click',()=>{binds=JSON.parse(JSON.stringify(DEF));labels={};capture=null;saveBinds();renderBinds();renderPrompt(true)});
-$('sens').value=sens;$('sens').addEventListener('input',e=>{sens=+e.target.value;saveBinds()});
+$('camFollow').checked=camFollow;$('camFollow').addEventListener('change',e=>{camFollow=e.target.checked;saveBinds()});$('sens').value=sens;$('sens').addEventListener('input',e=>{sens=+e.target.value;saveBinds()});
 
 // ================= Eingabe =================
 addEventListener('keydown',e=>{
@@ -1069,7 +1070,7 @@ document.addEventListener('pointerlockerror',()=>{lockOK=false});
 addEventListener('mousemove',e=>{
  if(dressing){if(dragRot){facing+=(e.clientX-dragRot.x)*.012;dragRot.x=e.clientX}return}
  if(!canLook()||(!locked&&lockOK))return;
- const s=.0024*(1-aimW*.6)*zoomK()*sens;yaw-=(e.movementX||0)*s;pitch=clamp(pitch-(e.movementY||0)*s,-1.1,1.05)});
+ const s=.0024*(1-aimW*.6)*zoomK()*sens;lookT=performance.now();yaw-=(e.movementX||0)*s;pitch=clamp(pitch-(e.movementY||0)*s,-1.1,1.05)});
 addEventListener('wheel',e=>{if(dressing){if(e.target.closest&&e.target.closest('.panel'))return;dZoomT=clamp(dZoomT-Math.sign(e.deltaY)*.25,0,1);dZoomHold=1e9;return}
  if(canLook()){e.preventDefault();switchW(e.deltaY>0?1:-1)}},{passive:false});
 // ---- Touch: Joystick links, Buttons rechts, auf dem Bild wischen = umschauen ----
@@ -1095,7 +1096,7 @@ cv.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;setTouch
  const l={x:e.clientX,y:e.clientY};looks.set(e.pointerId,l);lpArm(e.pointerId,l)});
 cv.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')return;const l=looks.get(e.pointerId);if(!l)return;
  if(dressing)facing+=(e.clientX-l.x)*.012;
- else if(canLook()){const s=.0062*(1-aimW*.6)*zoomK()*sens;yaw-=(e.clientX-l.x)*s;pitch=clamp(pitch-(e.clientY-l.y)*s,-1.1,1.05)}
+ else if(canLook()){const s=.0062*(1-aimW*.6)*zoomK()*sens;lookT=performance.now();yaw-=(e.clientX-l.x)*s;pitch=clamp(pitch-(e.clientY-l.y)*s,-1.1,1.05)}
  l.x=e.clientX;l.y=e.clientY;if(Math.hypot(l.x-l.ax,l.y-l.ay)>LP_PX)lpArm(e.pointerId,l)});
 const lookEnd=e=>{const l=looks.get(e.pointerId);if(l)clearTimeout(l.t);looks.delete(e.pointerId);if(e.pointerId===lpId){lpId=null;setLpAim(false)}};
 cv.addEventListener('pointerup',lookEnd);cv.addEventListener('pointercancel',lookEnd);
@@ -1433,6 +1434,7 @@ function animatePlayer(dt,aiming){
  if(swingT>0)swingT-=dt;const sw=swingT>0?1-swingT/W.swing:0;
  if(kind==='melee'&&swingT>0&&!swingHit&&sw>.5){swingHit=true;meleeHit(W)}
  const wantF=(poseW>.3||swingT>0)?yaw:spd>.4?Math.atan2(-vel.x,-vel.z):facing;facing=dampAng(facing,wantF,(poseW>.3||swingT>0)?16:10,dt);
+ if(camFollow&&spd>1.2&&!dressing&&!flying&&!(poseW>.3)&&!(swingT>0)&&performance.now()-lookT>700){const w=Math.atan2(-vel.x,-vel.z);if(Math.abs(Math.atan2(Math.sin(w-yaw),Math.cos(w-yaw)))<1.75)yaw=dampAng(yaw,w,1.8,dt)}
  Pl.position.copy(pos);Pl.rotation.y=facing;
  const crW=sneakW*(1-kneelW);
  legs.forEach((L,i)=>{const ph=phase+(i?PI:0),gw=1-airW,c=Math.max(0,Math.cos(ph));
@@ -1609,13 +1611,13 @@ function addRemote(o){let r=remotes.get(o.id);if(r)return r;const R=cloneRig();R
  r={id:o.id,name:String(o.name||'?'),look:o.look||{},R,hp:typeof o.hp==='number'?o.hp:100,dead:!!o.dead,has:false,tgt:null,w:null,flashT:0,placed:false};
  applyLookRig(r.look,R);makeTag(r);remotes.set(o.id,r);if(o.s)setRemoteState(r,o.s);return r}
 function setRemoteState(r,s){if(!s||!Array.isArray(s.p)||s.p.length<4||!s.p.every(Number.isFinite))return;
- r.tgt={p:s.p,q:Array.isArray(s.q)&&s.q.length>=44&&s.q.every(Number.isFinite)?s.q:(r.tgt&&r.tgt.q),w:WEAP[s.w]?s.w:'rifle',l:s.l?1:0,k:s.k?1:0,sc:s.sc?1:0};r.has=true}
+ r.tgt={p:s.p,q:Array.isArray(s.q)&&s.q.length>=44&&s.q.every(Number.isFinite)?s.q:(r.tgt&&r.tgt.q),w:(WEAP[s.w]||s.w==='none')?s.w:'rifle',l:s.l?1:0,k:s.k?1:0,sc:s.sc?1:0};r.has=true}
 function dropRemote(r){scene.remove(r.R.root);scene.remove(r.tag);r.tagTex.dispose();r.tag.material.dispose()}
 function updateRemotes(dt){const k=1-Math.exp(-14*dt);
  for(const r of remotes.values()){const show=r.has&&!r.dead;r.R.root.visible=show;r.tag.visible=show&&!r.tgt.k&&!gogActive;if(!show)continue;
   const p=r.tgt.p,o=r.R.root.position;_rv.set(p[0],p[1],p[2]);if(!r.placed||o.distanceToSquared(_rv)>64){o.copy(_rv);r.R.root.rotation.y=p[3];r.placed=true}else o.lerp(_rv,k);
   r.R.root.rotation.y=dampAng(r.R.root.rotation.y,p[3],14,dt);
-  if(r.w!==r.tgt.w){if(r.w)r.R.models[r.w].visible=false;r.w=r.tgt.w;r.R.models[r.w].visible=true}
+  if(r.w!==r.tgt.w){const M=r.R.models;if(r.w&&M[r.w])M[r.w].visible=false;r.w=r.tgt.w;if(M[r.w])M[r.w].visible=true}
   applyPose(r.R,r.tgt.q,r.w,k);r.R.lantern.visible=!!r.tgt.l;r.R.glass.emissive.setHex(r.tgt.l?0xffb347:0);
   for(const id in r.R.scope)r.R.scope[id].visible=id===r.w&&!!r.tgt.sc;
   r.flashT-=dt;const fl=r.R.flash[r.w];if(fl){fl.visible=r.flashT>0;if(fl.visible)fl.scale.setScalar(rnd(.7,1.4))}
